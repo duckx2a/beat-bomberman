@@ -1,0 +1,26 @@
+# Python / Backend
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+.npm/
+
+# C++ AI
+cpp_ai/build/
+*.so
+*.dylib
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

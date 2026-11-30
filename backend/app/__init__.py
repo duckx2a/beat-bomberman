@@ -1,0 +1,1 @@
+"""BeatBomberman backend package."""
