@@ -8,6 +8,7 @@ interface ArenaCanvasProps {
   queuedIntent: QueuedIntent;
   beatClock: BeatClock;
   countdown?: number | null;
+  inDanger?: boolean;
 }
 
 const PLAYER_COLORS = [
@@ -53,6 +54,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   queuedIntent,
   beatClock,
   countdown = null,
+  inDanger = false,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevPosRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -359,12 +361,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
       // 4. Local Ghost Preview (drawn before players so solid player sits cleanly, or after for visibility)
       const localPlayer = state.players.find((p) => p.id === initConfig.player_id);
+      const targetInDanger = Boolean(state.danger_actions?.[intent.move]);
+
       if (localPlayer && localPlayer.alive) {
         const [dx, dy] = MOVE_DELTA[intent.move];
         const gx = localPlayer.x + dx;
         const gy = localPlayer.y + dy;
         const localColor = PLAYER_COLORS[localPlayer.id % PLAYER_COLORS.length];
-        const targetInActiveFlame = state.flames.some((f) => f.x === gx && f.y === gy);
 
         // Ghost Bomb ring at current cell if bomb queued
         if (intent.bomb === 1 && state.valid_actions.BOMB) {
@@ -391,12 +394,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (intent.move !== "S") {
           ctx.save();
-          ctx.strokeStyle = targetInActiveFlame
+          ctx.strokeStyle = targetInDanger
             ? "rgba(239, 68, 68, 0.95)"
             : intent.locked
               ? "rgba(245, 158, 11, 0.85)"
               : "rgba(56, 189, 248, 0.85)";
-          ctx.lineWidth = targetInActiveFlame ? 3 : 2.5;
+          ctx.lineWidth = targetInDanger ? 3 : 2.5;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
           ctx.moveTo(fromX, fromY);
@@ -406,21 +409,21 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         ctx.save();
-        ctx.globalAlpha = targetInActiveFlame ? 0.65 : 0.45;
+        ctx.globalAlpha = targetInDanger ? 0.65 : 0.45;
         ctx.beginPath();
         ctx.arc(toX, toY, cell * 0.34, 0, Math.PI * 2);
-        ctx.fillStyle = targetInActiveFlame ? "#ef4444" : localColor;
+        ctx.fillStyle = targetInDanger ? "#ef4444" : localColor;
         ctx.fill();
         ctx.globalAlpha = 0.95;
         ctx.setLineDash([4, 3]);
-        ctx.lineWidth = targetInActiveFlame ? 3 : 2.5;
-        ctx.strokeStyle = targetInActiveFlame
+        ctx.lineWidth = targetInDanger ? 3 : 2.5;
+        ctx.strokeStyle = targetInDanger
           ? "#fef08a"
           : intent.locked
             ? "#f59e0b"
             : "#e2e8f0";
         ctx.stroke();
-        if (targetInActiveFlame) {
+        if (targetInDanger) {
           ctx.setLineDash([]);
           ctx.fillStyle = "#ffffff";
           ctx.font = `900 ${Math.max(11, Math.floor(cell * 0.4))}px ui-sans-serif, system-ui, sans-serif`;
@@ -466,6 +469,16 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(isMe ? "YOU" : p.is_bot ? `B${p.id}` : `P${p.id}`, cx, cy + 0.5);
+
+        // Pulsing danger ring around local player when staying in place ("S") is lethal
+        if (isMe && targetInDanger && intent.move === "S") {
+          const dangerPulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+          ctx.beginPath();
+          ctx.arc(cx, cy, cell * (0.43 + 0.05 * dangerPulse), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(239, 68, 68, ${(0.72 + 0.28 * dangerPulse).toFixed(2)})`;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
         ctx.restore();
       }
 
@@ -478,8 +491,13 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
   }, [beatClock, initConfig]);
 
   return (
-    <div className="canvas-frame">
+    <div className={`canvas-frame ${inDanger ? "in-danger" : ""}`}>
       <canvas ref={canvasRef} className="arena-canvas" />
+      {inDanger && (
+        <div className="danger-hud-banner" aria-live="polite">
+          ⚠ DANGER · 下一步處於爆炸範圍！
+        </div>
+      )}
       {countdown !== null && (
         <div className={`countdown-overlay ${countdown === 0 ? "go" : ""}`}>
           <div className="countdown-badge">

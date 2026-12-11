@@ -13,6 +13,7 @@ export class BeatClock {
   private bpm = 70;
   private cutoffMs = 120;
   private beatStartPerfMs = 0;
+  private lastDangerWarningPerfMs = 0;
   private cutoffTimer: number | null = null;
 
   configure(bpm: number, cutoffMs: number): void {
@@ -229,6 +230,39 @@ export class BeatClock {
       gain.connect(ctx.destination);
       osc.start(t0);
       osc.stop(t0 + 0.06);
+    });
+  }
+
+  playDangerWarning(): void {
+    if (this.muted || !this.audioCtx || this.audioCtx.state !== "running") return;
+    const nowPerf = performance.now();
+    if (nowPerf - this.lastDangerWarningPerfMs < 110) return;
+    this.lastDangerWarningPerfMs = nowPerf;
+
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+    [0, 0.085].forEach((offset, idx) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      const t0 = now + offset;
+
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(idx === 0 ? 860 : 640, t0);
+      osc.frequency.exponentialRampToValueAtTime(idx === 0 ? 740 : 540, t0 + 0.065);
+
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(2200, t0);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.24 * this.volume, t0 + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.07);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.075);
     });
   }
 

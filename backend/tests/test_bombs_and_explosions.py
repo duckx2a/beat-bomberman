@@ -152,3 +152,46 @@ def test_compute_valid_masks() -> None:
     engine.state.bombs.append(Bomb(owner=0, x=1, y=1, explode_at=5))
     masks2 = engine.compute_valid_masks()
     assert masks2[0]["BOMB"] is False
+
+
+def test_compute_danger_masks_and_serialization() -> None:
+    # P0 at (4, 5). Wall at (4, 4), crate at (2, 5).
+    # Bomb at (1, 5) with fuse still at 4 (explode_at=4 on turn 0): ray right hits crate (2, 5) and stops!
+    # Bomb at (6, 5) with explode_at=3: ray left covers (5, 5), (4, 5), (3, 5) -> threatens P0's L, R, S!
+    # Active flame at (4, 6) -> threatens P0's D!
+    engine = _open_engine([(4, 5), (10, 10)], crates=[(2, 5)], walls=[(4, 4)])
+    engine.state.bombs = [
+        Bomb(owner=1, x=1, y=5, explode_at=4),
+        Bomb(owner=1, x=6, y=5, explode_at=3),
+    ]
+    engine.state.flames = [
+        FlameRecord(x=4, y=6, owner=1, last_lethal_turn=0),
+        FlameRecord(x=10, y=9, owner=1, last_lethal_turn=-1),  # expired
+    ]
+
+    danger = engine.compute_danger_masks()
+    assert danger[0] == {
+        "U": True,   # blocked by wall (4,4), so stays at (4,5) which is in bomb (6,5) range
+        "D": True,   # (4,6) has active flame
+        "L": True,   # (3,5) is in bomb (6,5) range (distance 3)
+        "R": True,   # (5,5) is in bomb (6,5) range (distance 1)
+        "S": True,   # (4,5) is in bomb (6,5) range (distance 2)
+    }
+    assert danger[1] == {
+        "U": False,  # (10,9) flame is expired
+        "D": False,
+        "L": False,
+        "R": False,
+        "S": False,
+    }
+
+    # Move P0 to (3, 4) where (3, 5) is in bomb (6,5) range, while U/L/R/S are safe
+    engine.state.players[0].x, engine.state.players[0].y = 3, 4
+    packet = engine.serialize_beat_state(player_id=0)
+    assert packet["danger_actions"] == {
+        "U": False,
+        "D": True,   # stepping down onto (3,5) enters bomb (6,5) blast range
+        "L": False,
+        "R": False,  # blocked by wall (4,4), stays at safe (3,4)
+        "S": False,
+    }

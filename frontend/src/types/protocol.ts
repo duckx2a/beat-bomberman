@@ -9,6 +9,14 @@ export interface ValidActions {
   BOMB: boolean;
 }
 
+export interface DangerActions {
+  U: boolean;
+  D: boolean;
+  L: boolean;
+  R: boolean;
+  S: boolean;
+}
+
 export interface RoomParticipant {
   slot_id: string;
   name: string;
@@ -100,6 +108,7 @@ export interface BeatStatePacket {
   bombs: BeatBomb[];
   flames: BeatFlame[];
   valid_actions: ValidActions;
+  danger_actions?: DangerActions;
 }
 
 export interface ActionCmdPacket {

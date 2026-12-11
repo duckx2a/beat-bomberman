@@ -150,6 +150,7 @@ export const App: React.FC = () => {
             bombs: [],
             flames: [],
             valid_actions: { U: false, D: false, L: false, R: false, S: true, BOMB: false },
+            danger_actions: { U: false, D: false, L: false, R: false, S: false },
           });
           break;
         case "BEAT_STATE": {
@@ -409,8 +410,32 @@ export const App: React.FC = () => {
   const inMatch = Boolean(initConfig && beatState);
   const canPreBuffer = (countdown !== null && countdown > 0) || queuedIntent.locked;
 
+  const isNextStepInDanger = Boolean(
+    initConfig &&
+      beatState &&
+      !gameOver &&
+      !(countdown !== null && countdown > 0) &&
+      beatState.danger_actions?.[queuedIntent.move]
+  );
+
+  const lastDangerKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isNextStepInDanger || !beatState) {
+      lastDangerKeyRef.current = null;
+      return;
+    }
+    const key = `${beatState.turn}:${queuedIntent.move}`;
+    if (lastDangerKeyRef.current !== key) {
+      lastDangerKeyRef.current = key;
+      beatClock.playDangerWarning();
+    }
+  }, [isNextStepInDanger, beatState, queuedIntent.move, beatClock]);
+
   return (
     <div className="app-shell">
+      {isNextStepInDanger && (
+        <div className="danger-vignette-overlay" aria-hidden="true" />
+      )}
       <header className="topbar">
         <div className="brand">
           <span className="brand-dot" />
@@ -481,6 +506,7 @@ export const App: React.FC = () => {
                 queuedIntent={queuedIntent}
                 beatClock={beatClock}
                 countdown={countdown}
+                inDanger={isNextStepInDanger}
               />
             </div>
 
