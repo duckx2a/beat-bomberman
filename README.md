@@ -28,3 +28,25 @@ npm --prefix frontend run dev
 ```
 
 3. Open `http://localhost:5173` in your browser, create a room, add AI bots (or join from another tab), ready up, and start the match.
+
+## Running with Docker Compose
+
+Build and start both backend and frontend containers:
+
+```bash
+docker compose up --build -d
+```
+
+Then open `http://localhost:8080` in your browser (Nginx serves the frontend and proxies `/api` and `/ws` to the FastAPI backend).
+
+Optional port overrides:
+
+```bash
+FRONTEND_PORT=3000 BACKEND_PORT=8000 docker compose up --build -d
+```
+
+Stop and remove containers:
+
+```bash
+docker compose down
+```
