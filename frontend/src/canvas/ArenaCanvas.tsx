@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
 import { BeatClock } from "../services/BeatClock";
 import { BeatStatePacket, InitPacket, MoveDir, QueuedIntent } from "../types/protocol";
 
@@ -56,31 +56,56 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevPosRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const fadingFlamesRef = useRef<Array<{ x: number; y: number; startPerfMs: number }>>([]);
   const transitionStartRef = useRef<number>(performance.now());
   const latestBeatRef = useRef<BeatStatePacket>(beatState);
   const latestIntentRef = useRef<QueuedIntent>(queuedIntent);
 
-  // Track previous coordinates whenever turn changes for smooth interpolation
+  // Track previous coordinates & expiring flames safely on commit whenever beatState changes
   const lastTurnRef = useRef<number>(-1);
-  if (beatState.turn !== lastTurnRef.current) {
-    if (lastTurnRef.current !== -1) {
-      const prevMap = new Map<number, { x: number; y: number }>();
-      for (const p of latestBeatRef.current.players) {
-        prevMap.set(p.id, { x: p.x, y: p.y });
-      }
-      prevPosRef.current = prevMap;
-    } else {
-      const initMap = new Map<number, { x: number; y: number }>();
-      for (const p of beatState.players) {
-        initMap.set(p.id, { x: p.x, y: p.y });
-      }
-      prevPosRef.current = initMap;
-    }
-    lastTurnRef.current = beatState.turn;
-    transitionStartRef.current = performance.now();
-  }
+  useLayoutEffect(() => {
+    if (beatState.turn !== lastTurnRef.current) {
+      const nowPerf = performance.now();
+      if (lastTurnRef.current !== -1 && beatState.turn === lastTurnRef.current + 1) {
+        const prevMap = new Map<number, { x: number; y: number }>();
+        for (const p of latestBeatRef.current.players) {
+          prevMap.set(p.id, { x: p.x, y: p.y });
+        }
+        prevPosRef.current = prevMap;
 
-  latestBeatRef.current = beatState;
+        // Flames that were active on the previous beat and just expired on this beat
+        // render as a slow lingering ember -> smoke dissipation effect across Beat 6.
+        const currentFlameKeys = new Set(beatState.flames.map((f) => `${f.x},${f.y}`));
+        const fadingByKey = new Map<string, { x: number; y: number; startPerfMs: number }>();
+        for (const existing of fadingFlamesRef.current) {
+          const key = `${existing.x},${existing.y}`;
+          if (currentFlameKeys.has(key)) continue;
+          if (beatState.board[existing.y]?.[existing.x] === "#") continue;
+          if (nowPerf - existing.startPerfMs > Math.max(3000, beatClock.getBeatPeriodMs() * 2)) continue;
+          fadingByKey.set(key, existing);
+        }
+        for (const f of latestBeatRef.current.flames) {
+          const key = `${f.x},${f.y}`;
+          if (currentFlameKeys.has(key)) continue;
+          if (beatState.board[f.y]?.[f.x] === "#") continue;
+          fadingByKey.set(key, { x: f.x, y: f.y, startPerfMs: nowPerf });
+        }
+        fadingFlamesRef.current = Array.from(fadingByKey.values());
+      } else {
+        const initMap = new Map<number, { x: number; y: number }>();
+        for (const p of beatState.players) {
+          initMap.set(p.id, { x: p.x, y: p.y });
+        }
+        prevPosRef.current = initMap;
+        fadingFlamesRef.current = [];
+      }
+      lastTurnRef.current = beatState.turn;
+      transitionStartRef.current = nowPerf;
+    }
+
+    latestBeatRef.current = beatState;
+  }, [beatState, beatClock]);
+
   latestIntentRef.current = queuedIntent;
 
   useEffect(() => {
@@ -214,18 +239,122 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         ctx.restore();
       }
 
-      // 3. Flames
+      // 3a. Expiring Flames (Beat 6 delayed lingering ember: 0.4 beat hold + 1.0 beat dissipation)
+      const beatMs = beatClock.getBeatPeriodMs();
+      const holdMs = beatMs * 0.4;
+      const fadeMs = beatMs * 1.0;
+      const totalFadeMs = holdMs + fadeMs;
+
+      if (fadingFlamesRef.current.length > 0) {
+        const stillFading: Array<{ x: number; y: number; startPerfMs: number }> = [];
+        for (const fading of fadingFlamesRef.current) {
+          const rawElapsed = now - fading.startPerfMs;
+          if (rawElapsed >= totalFadeMs) continue;
+          stillFading.push(fading);
+          const elapsed = Math.max(0, rawElapsed);
+
+          const px = fading.x * cell;
+          const py = fading.y * cell;
+          const cx = px + cell * 0.5;
+          const cy = py + cell * 0.5;
+          const seed = (fading.x * 31 + fading.y * 17) % 11;
+
+          const inHold = elapsed < holdMs;
+          const holdT = inHold ? elapsed / holdMs : 1;
+          const u = inHold ? 0 : (elapsed - holdMs) / fadeMs;
+          const easedU = easeOutCubic(u);
+
+          // Hold a warm residual ember briefly before slowly cooling down
+          const emberAlpha = inHold
+            ? 0.78 - 0.1 * holdT
+            : 0.68 * Math.pow(Math.max(0, 1 - u / 0.62), 1.4);
+
+          // Smoke gently builds during the hold and lingers slowly as embers fade
+          const smokeAlpha = inHold
+            ? 0.22 * holdT
+            : u < 0.25
+              ? 0.22 + (u / 0.25) * 0.78
+              : Math.pow(Math.max(0, 1 - (u - 0.25) / 0.75), 1.3);
+
+          if (emberAlpha > 0.01) {
+            const emberRadius = cell * (0.48 - 0.16 * easedU);
+            const emberGrad = ctx.createRadialGradient(cx, cy, cell * 0.04, cx, cy, emberRadius);
+            emberGrad.addColorStop(0, `rgba(253, 224, 71, ${(0.55 * emberAlpha).toFixed(3)})`);
+            emberGrad.addColorStop(0.45, `rgba(251, 146, 60, ${(0.75 * emberAlpha).toFixed(3)})`);
+            emberGrad.addColorStop(0.85, `rgba(220, 38, 38, ${(0.45 * emberAlpha).toFixed(3)})`);
+            emberGrad.addColorStop(1, "rgba(127, 29, 29, 0)");
+            ctx.fillStyle = emberGrad;
+            ctx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+          }
+
+          if (smokeAlpha > 0.01) {
+            ctx.save();
+            for (let i = 0; i < 3; i++) {
+              const angle = ((seed + i * 3.7) % 6.283) + easedU * 0.35;
+              const spread = cell * (0.08 + 0.12 * easedU);
+              const sx = cx + Math.cos(angle) * spread;
+              const sy =
+                cy +
+                Math.sin(angle) * (spread * 0.45) -
+                cell * (0.02 + 0.22 * easedU) -
+                i * 1.4;
+              const r = cell * (0.15 + 0.17 * easedU + (i === 1 ? 0.04 : 0));
+              const puffGrad = ctx.createRadialGradient(sx, sy, r * 0.1, sx, sy, r);
+              puffGrad.addColorStop(0, `rgba(203, 213, 225, ${(0.38 * smokeAlpha).toFixed(3)})`);
+              puffGrad.addColorStop(0.6, `rgba(148, 163, 184, ${(0.22 * smokeAlpha).toFixed(3)})`);
+              puffGrad.addColorStop(1, "rgba(100, 116, 139, 0)");
+              ctx.fillStyle = puffGrad;
+              ctx.beginPath();
+              ctx.arc(sx, sy, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            const sparkAlpha = inHold
+              ? 0.85
+              : 0.85 * Math.pow(Math.max(0, 1 - u / 0.82), 1.2);
+            if (sparkAlpha > 0.02) {
+              ctx.fillStyle = `rgba(253, 186, 116, ${(0.82 * sparkAlpha).toFixed(3)})`;
+              for (let s = 0; s < 2; s++) {
+                const dir = s === 0 ? -1 : 1;
+                const ex =
+                  cx + dir * cell * (0.1 + 0.09 * ((seed + s) % 3) * 0.5) * (0.6 + easedU * 0.8);
+                const ey = cy - cell * (0.03 + 0.28 * easedU) + s * cell * 0.08;
+                ctx.beginPath();
+                ctx.arc(ex, ey, Math.max(1.2, cell * 0.048 * sparkAlpha), 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+            ctx.restore();
+          }
+        }
+        fadingFlamesRef.current = stillFading;
+      }
+
+      // 3b. Active Lethal Flames (still lethal during this turn!)
+      const flameFlicker = 0.5 + 0.5 * Math.sin(now * 0.024);
       for (const flame of state.flames) {
         const px = flame.x * cell;
         const py = flame.y * cell;
         const cx = px + cell * 0.5;
         const cy = py + cell * 0.5;
-        const grad = ctx.createRadialGradient(cx, cy, cell * 0.05, cx, cy, cell * 0.52);
-        grad.addColorStop(0, "rgba(254, 249, 195, 0.96)");
-        grad.addColorStop(0.45, "rgba(251, 146, 60, 0.9)");
-        grad.addColorStop(1, "rgba(220, 38, 38, 0.72)");
+        const grad = ctx.createRadialGradient(
+          cx,
+          cy,
+          cell * (0.04 + 0.03 * flameFlicker),
+          cx,
+          cy,
+          cell * (0.52 + 0.04 * pulse)
+        );
+        grad.addColorStop(0, "rgba(254, 249, 195, 0.98)");
+        grad.addColorStop(0.45, "rgba(251, 146, 60, 0.92)");
+        grad.addColorStop(1, "rgba(220, 38, 38, 0.78)");
         ctx.fillStyle = grad;
         ctx.fillRect(px + 1, py + 1, cell - 2, cell - 2);
+
+        // Hot outer rim to distinguish active lethal blaze from dissipating smoke
+        ctx.strokeStyle = `rgba(254, 215, 170, ${(0.45 + 0.35 * flameFlicker).toFixed(2)})`;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(px + 2, py + 2, cell - 4, cell - 4);
       }
 
       // 4. Local Ghost Preview (drawn before players so solid player sits cleanly, or after for visibility)
@@ -235,6 +364,7 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         const gx = localPlayer.x + dx;
         const gy = localPlayer.y + dy;
         const localColor = PLAYER_COLORS[localPlayer.id % PLAYER_COLORS.length];
+        const targetInActiveFlame = state.flames.some((f) => f.x === gx && f.y === gy);
 
         // Ghost Bomb ring at current cell if bomb queued
         if (intent.bomb === 1 && state.valid_actions.BOMB) {
@@ -261,8 +391,12 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
 
         if (intent.move !== "S") {
           ctx.save();
-          ctx.strokeStyle = intent.locked ? "rgba(245, 158, 11, 0.85)" : "rgba(56, 189, 248, 0.85)";
-          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = targetInActiveFlame
+            ? "rgba(239, 68, 68, 0.95)"
+            : intent.locked
+              ? "rgba(245, 158, 11, 0.85)"
+              : "rgba(56, 189, 248, 0.85)";
+          ctx.lineWidth = targetInActiveFlame ? 3 : 2.5;
           ctx.setLineDash([5, 4]);
           ctx.beginPath();
           ctx.moveTo(fromX, fromY);
@@ -272,16 +406,28 @@ export const ArenaCanvas: React.FC<ArenaCanvasProps> = ({
         }
 
         ctx.save();
-        ctx.globalAlpha = 0.45;
+        ctx.globalAlpha = targetInActiveFlame ? 0.65 : 0.45;
         ctx.beginPath();
         ctx.arc(toX, toY, cell * 0.34, 0, Math.PI * 2);
-        ctx.fillStyle = localColor;
+        ctx.fillStyle = targetInActiveFlame ? "#ef4444" : localColor;
         ctx.fill();
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = 0.95;
         ctx.setLineDash([4, 3]);
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = intent.locked ? "#f59e0b" : "#e2e8f0";
+        ctx.lineWidth = targetInActiveFlame ? 3 : 2.5;
+        ctx.strokeStyle = targetInActiveFlame
+          ? "#fef08a"
+          : intent.locked
+            ? "#f59e0b"
+            : "#e2e8f0";
         ctx.stroke();
+        if (targetInActiveFlame) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `900 ${Math.max(11, Math.floor(cell * 0.4))}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("!", toX, toY + 0.5);
+        }
         ctx.restore();
       }
 
