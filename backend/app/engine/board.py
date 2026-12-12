@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .models import MapParams, TILE_FLOOR, TILE_WALL
+from .models import TILE_FLOOR, TILE_WALL, MapParams
 
 
 class Board:
@@ -54,7 +54,10 @@ class Board:
     @staticmethod
     def shrink_layer_at_turn(turn: int, params: MapParams) -> Optional[int]:
         """Return shrink layer thickness k if `turn` is a shrink turn, else None."""
-        if turn >= params.first_shrink_turn and (turn - params.first_shrink_turn) % params.shrink_interval == 0:
+        if (
+            turn >= params.first_shrink_turn
+            and (turn - params.first_shrink_turn) % params.shrink_interval == 0
+        ):
             return 1 + (turn - params.first_shrink_turn) // params.shrink_interval
         return None
 

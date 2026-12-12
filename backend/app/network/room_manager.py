@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import Optional
 import uuid
+from typing import Optional
 
 from .game_room import GameRoom
 from .room_state import WaitingState

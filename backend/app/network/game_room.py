@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
 import time
-from typing import Any, Optional
 import uuid
-
-from fastapi import WebSocket
+from dataclasses import dataclass
+from typing import Any, Optional
 
 from app.engine import ActionCmd, GameEngine
 from app.players import CppBotClient, IPlayer, WebSocketHumanPlayer
+from fastapi import WebSocket
+
 from .room_state import FinishedState, IRoomState, PlayingState, WaitingState
 
 
@@ -242,9 +242,7 @@ class GameRoom:
         self.engine = None
         self.players = []
         self._human_by_slot.clear()
-        self.participants = [
-            p for p in self.participants if p.is_bot or p.websocket is not None
-        ]
+        self.participants = [p for p in self.participants if p.is_bot or p.websocket is not None]
         for p in self.participants:
             p.player_id = None
             p.ready = p.is_bot
@@ -312,21 +310,15 @@ class GameRoom:
 
                 valid_masks = engine.compute_valid_masks()
                 ts_ms = int(time.time() * 1000)
-                await asyncio.gather(
-                    *(p.on_beat_start(engine, valid_masks, ts_ms) for p in self.players)
-                )
+                await asyncio.gather(*(p.on_beat_start(engine, valid_masks, ts_ms) for p in self.players))
 
                 t_cutoff = t_beat + input_window_s
                 now_after_emit = time.monotonic()
                 if t_cutoff > now_after_emit:
                     await asyncio.sleep(t_cutoff - now_after_emit)
 
-                harvested = await asyncio.gather(
-                    *(p.harvest_action(grace_ms) for p in self.players)
-                )
-                actions: dict[int, ActionCmd] = {
-                    p.get_id(): cmd for p, cmd in zip(self.players, harvested)
-                }
+                harvested = await asyncio.gather(*(p.harvest_action(grace_ms) for p in self.players))
+                actions: dict[int, ActionCmd] = {p.get_id(): cmd for p, cmd in zip(self.players, harvested)}
 
                 engine.step_turn(actions)
                 beat_idx += 1

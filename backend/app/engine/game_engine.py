@@ -1,22 +1,21 @@
 from __future__ import annotations
 
-from collections import Counter
 import time
+from collections import Counter
 from typing import Optional
 
-from .board import Board
 from .map_generator import IMapGenerator, StandardMapGenerator
 from .models import (
-    ActionCmd,
-    GameState,
-    InitConfig,
     MOVE_DELTAS,
-    MapParams,
-    PlayerRanking,
-    PlayerState,
     TILE_CRATE,
     TILE_FLOOR,
     TILE_WALL,
+    ActionCmd,
+    GameState,
+    InitConfig,
+    MapParams,
+    PlayerRanking,
+    PlayerState,
 )
 from .phases import (
     BombPlacementPhase,
@@ -134,10 +133,7 @@ class GameEngine:
                 mask[move_key] = can_move
 
             mask["S"] = True
-            mask["BOMB"] = (
-                (p.x, p.y) not in bomb_coords
-                and owner_counts[p.id] < state.params.bomb_capacity
-            )
+            mask["BOMB"] = (p.x, p.y) not in bomb_coords and owner_counts[p.id] < state.params.bomb_capacity
             masks[p.id] = mask
 
         return masks
@@ -209,13 +205,9 @@ class GameEngine:
         timestamp_ms: Optional[int] = None,
         danger_masks: Optional[dict[int, dict[str, bool]]] = None,
     ) -> dict:
-        """Serialize BEAT_STATE JSON packet for a specific player (Section 4.2)."""
-        masks = valid_masks if valid_masks is not None else self.compute_valid_masks()
-        d_masks = (
-            danger_masks
-            if danger_masks is not None
-            else self.compute_danger_masks(valid_masks=masks)
-        )
+        """Serialize BEAT_STATE JSON packet for a specific player."""
+        v_masks = valid_masks if valid_masks is not None else self.compute_valid_masks()
+        d_masks = danger_masks if danger_masks is not None else self.compute_danger_masks(valid_masks=v_masks)
         ts = timestamp_ms if timestamp_ms is not None else int(time.time() * 1000)
 
         # Collapse per-owner FlameRecords into one record per cell with max last_lethal_turn
@@ -260,7 +252,7 @@ class GameEngine:
                 }
                 for (x, y), lethal_turn in sorted(flame_cells.items(), key=lambda kv: (kv[0][1], kv[0][0]))
             ],
-            "valid_actions": masks.get(
+            "valid_actions": v_masks.get(
                 player_id,
                 {"U": False, "D": False, "L": False, "R": False, "S": False, "BOMB": False},
             ),

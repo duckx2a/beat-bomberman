@@ -1,20 +1,12 @@
 from __future__ import annotations
 
 import pytest
-
-from app.engine import (
-    ActionCmd,
-    Board,
-    Bomb,
-    FlameRecord,
-    GameEngine,
-    GameState,
-    MapParams,
-    PlayerState,
-)
+from app.engine import ActionCmd, Board, Bomb, FlameRecord, GameEngine, GameState, MapParams, PlayerState
 
 
-def _open_engine(player_positions: list[tuple[int, int]], crates: list[tuple[int, int]] | None = None) -> GameEngine:
+def _open_engine(
+    player_positions: list[tuple[int, int]], crates: list[tuple[int, int]] | None = None
+) -> GameEngine:
     size = 13
     rows = []
     for y in range(size):

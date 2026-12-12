@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from collections import deque
+
 import pytest
-
-from app.engine import MapParams, StandardMapGenerator, TILE_CRATE, TILE_FLOOR, TILE_WALL
-
+from app.engine import TILE_CRATE, TILE_FLOOR, TILE_WALL, MapParams, StandardMapGenerator
 
 EXPECTED_TABLE = {
     2: (13, 300, 150, 20),
@@ -80,9 +79,7 @@ def test_spawns_safe_zone_exits_and_connectivity(p: int) -> None:
                 assert board.get_tile(x, y) != TILE_CRATE
 
     # Full connectivity ignoring crates
-    non_walls = {
-        (x, y) for y in range(size) for x in range(size) if board.get_tile(x, y) != TILE_WALL
-    }
+    non_walls = {(x, y) for y in range(size) for x in range(size) if board.get_tile(x, y) != TILE_WALL}
     seen = {spawns[0]}
     q = deque([spawns[0]])
     while q:

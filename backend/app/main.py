@@ -3,11 +3,10 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Optional
 
+from app.network import RoomManager
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-
-from app.network import RoomManager
 
 
 class CreateRoomRequest(BaseModel):
@@ -101,7 +100,9 @@ def create_app() -> FastAPI:
 
         participant = room.add_human(name=name, websocket=websocket)
         if participant is None:
-            await websocket.send_json({"type": "ERROR", "message": "Room is full or match already in progress"})
+            await websocket.send_json(
+                {"type": "ERROR", "message": "Room is full or match already in progress"}
+            )
             await websocket.close(code=4003)
             return
 

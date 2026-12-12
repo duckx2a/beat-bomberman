@@ -1,22 +1,14 @@
 from __future__ import annotations
 
 import asyncio
-from collections import deque
-from concurrent.futures import Future, ThreadPoolExecutor
 import random
 import threading
-from typing import Optional, TYPE_CHECKING
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
+from typing import TYPE_CHECKING, Optional
 
-from app.engine import (
-    ActionCmd,
-    Board,
-    GameState,
-    InitConfig,
-    MOVE_DELTAS,
-    TILE_CRATE,
-    TILE_FLOOR,
-    TILE_WALL,
-)
+from app.engine import MOVE_DELTAS, TILE_CRATE, TILE_FLOOR, TILE_WALL, ActionCmd, Board, GameState, InitConfig
+
 from .base import IPlayer
 
 if TYPE_CHECKING:
@@ -165,7 +157,9 @@ class CppBotClient(IPlayer):
             dx, dy = MOVE_DELTAS[best_move]
             tx, ty = mx + dx, my + dy
             # Only drop bomb if target move has a genuinely safe tile within 3 steps
-            if self._has_completely_safe_escape(board, (tx, ty), bomb_coords | {(mx, my)}, hypo_danger, max_depth=4):
+            if self._has_completely_safe_escape(
+                board, (tx, ty), bomb_coords | {(mx, my)}, hypo_danger, max_depth=4
+            ):
                 if self._adjacent_to_crate_or_enemy(board, (mx, my), players):
                     best_bomb = 1
 

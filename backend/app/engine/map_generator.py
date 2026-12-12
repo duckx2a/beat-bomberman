@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import random
 from abc import ABC, abstractmethod
 from collections import deque
-import random
 from typing import Optional
 
 from .board import Board
-from .models import MapParams, TILE_CRATE, TILE_FLOOR, TILE_WALL
+from .models import TILE_CRATE, TILE_FLOOR, TILE_WALL, MapParams
 
 CRATE_SPAWN_PROBABILITY = 0.42
 
@@ -168,11 +168,7 @@ class StandardMapGenerator(IMapGenerator):
             cx, cy = q.popleft()
             for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
                 nx, ny = cx + dx, cy + dy
-                if (
-                    board.in_bounds(nx, ny)
-                    and (nx, ny) not in seen
-                    and board.get_tile(nx, ny) != TILE_WALL
-                ):
+                if board.in_bounds(nx, ny) and (nx, ny) not in seen and board.get_tile(nx, ny) != TILE_WALL:
                     seen.add((nx, ny))
                     q.append((nx, ny))
 

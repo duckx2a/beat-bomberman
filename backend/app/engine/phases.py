@@ -4,15 +4,15 @@ from abc import ABC, abstractmethod
 from collections import Counter, defaultdict, deque
 
 from .models import (
+    MOVE_DELTAS,
+    TILE_CRATE,
+    TILE_FLOOR,
+    TILE_WALL,
     ActionCmd,
     Bomb,
     FlameRecord,
     GameState,
-    MOVE_DELTAS,
     PendingExplosion,
-    TILE_CRATE,
-    TILE_FLOOR,
-    TILE_WALL,
 )
 from .scoring import apply_final_scores
 
@@ -119,7 +119,11 @@ class MovementResolutionPhase(IPhaseProcessor):
 
             dx, dy = MOVE_DELTAS[move]
             tx, ty = p.x + dx, p.y + dy
-            if board.in_bounds(tx, ty) and board.get_tile(tx, ty) == TILE_FLOOR and (tx, ty) not in bomb_coords:
+            if (
+                board.in_bounds(tx, ty)
+                and board.get_tile(tx, ty) == TILE_FLOOR
+                and (tx, ty) not in bomb_coords
+            ):
                 desired[p.id] = (tx, ty)
                 staying[p.id] = False
             else:
@@ -233,9 +237,7 @@ class FireAndEliminationPhase(IPhaseProcessor):
         state.pending_explosion = None
 
         if pending.exploded_bomb_indices:
-            state.bombs = [
-                b for idx, b in enumerate(state.bombs) if idx not in pending.exploded_bomb_indices
-            ]
+            state.bombs = [b for idx, b in enumerate(state.bombs) if idx not in pending.exploded_bomb_indices]
 
         for cx, cy in pending.destroyed_crates:
             state.board.set_tile(cx, cy, TILE_FLOOR)

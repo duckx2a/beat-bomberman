@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING
 
-from app.engine import ActionCmd, GameState, InitConfig
+from app.engine import ActionCmd, InitConfig
 
 if TYPE_CHECKING:
     from app.engine import GameEngine

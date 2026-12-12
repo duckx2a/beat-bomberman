@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    # Avoid circular import issues by only importing Board for type checking
+    from .board import Board
 
 TILE_WALL = "#"
 TILE_CRATE = "+"
@@ -203,7 +207,7 @@ class PlayerRanking:
 class GameState:
     """Complete authoritative game state passed through the 5-phase pipeline."""
 
-    board: "Board"  # noqa: F821
+    board: "Board"
     params: MapParams
     players: list[PlayerState]
     bombs: list[Bomb] = field(default_factory=list)

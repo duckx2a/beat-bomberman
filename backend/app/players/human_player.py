@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from app.engine import VALID_MOVES, ActionCmd, InitConfig
 from fastapi import WebSocket
 
-from app.engine import ActionCmd, InitConfig, VALID_MOVES
 from .base import IPlayer
 
 if TYPE_CHECKING:

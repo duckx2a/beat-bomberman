@@ -1,18 +1,13 @@
 from __future__ import annotations
 
-from app.engine import (
-    ActionCmd,
-    Board,
-    Bomb,
-    FlameRecord,
-    GameEngine,
-    GameState,
-    MapParams,
-    PlayerState,
-)
+from app.engine import ActionCmd, Board, Bomb, FlameRecord, GameEngine, GameState, MapParams, PlayerState
 
 
-def _open_engine(player_positions: list[tuple[int, int]], crates: list[tuple[int, int]] | None = None, walls: list[tuple[int, int]] | None = None) -> GameEngine:
+def _open_engine(
+    player_positions: list[tuple[int, int]],
+    crates: list[tuple[int, int]] | None = None,
+    walls: list[tuple[int, int]] | None = None,
+) -> GameEngine:
     size = 13
     rows = []
     for y in range(size):
@@ -171,11 +166,11 @@ def test_compute_danger_masks_and_serialization() -> None:
 
     danger = engine.compute_danger_masks()
     assert danger[0] == {
-        "U": True,   # blocked by wall (4,4), so stays at (4,5) which is in bomb (6,5) range
-        "D": True,   # (4,6) has active flame
-        "L": True,   # (3,5) is in bomb (6,5) range (distance 3)
-        "R": True,   # (5,5) is in bomb (6,5) range (distance 1)
-        "S": True,   # (4,5) is in bomb (6,5) range (distance 2)
+        "U": True,  # blocked by wall (4,4), so stays at (4,5) which is in bomb (6,5) range
+        "D": True,  # (4,6) has active flame
+        "L": True,  # (3,5) is in bomb (6,5) range (distance 3)
+        "R": True,  # (5,5) is in bomb (6,5) range (distance 1)
+        "S": True,  # (4,5) is in bomb (6,5) range (distance 2)
     }
     assert danger[1] == {
         "U": False,  # (10,9) flame is expired
@@ -190,7 +185,7 @@ def test_compute_danger_masks_and_serialization() -> None:
     packet = engine.serialize_beat_state(player_id=0)
     assert packet["danger_actions"] == {
         "U": False,
-        "D": True,   # stepping down onto (3,5) enters bomb (6,5) blast range
+        "D": True,  # stepping down onto (3,5) enters bomb (6,5) blast range
         "L": False,
         "R": False,  # blocked by wall (4,4), stays at safe (3,4)
         "S": False,
