@@ -5,9 +5,9 @@ import random
 import threading
 from collections import deque
 from concurrent.futures import Future, ThreadPoolExecutor
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
-from app.engine import MOVE_DELTAS, TILE_CRATE, TILE_FLOOR, TILE_WALL, ActionCmd, Board, GameState, InitConfig
+from app.engine import ActionCmd, Board, GameState, InitConfig, Move, Tile
 
 from .base import IPlayer
 
@@ -32,7 +32,7 @@ class CppBotClient(IPlayer):
         self._cpp_agent = None
         self._stop_flag = threading.Event()
         self._search_future: Optional[Future[ActionCmd]] = None
-        self._best_cmd: ActionCmd = ActionCmd(move="S", bomb=0)
+        self._best_cmd: ActionCmd = ActionCmd(move=Move.STAY, bomb=0)
         self._best_lock = threading.Lock()
         self._rng = random.Random(1000 + player_id)
 
@@ -48,26 +48,25 @@ class CppBotClient(IPlayer):
     async def on_beat_start(
         self,
         engine: "GameEngine",
-        valid_masks: dict[int, dict[str, bool]],
-        timestamp_ms: int,
+        beat_packet: dict[str, Any],
     ) -> None:
         state = engine.state
         me = state.get_player(self.player_id)
         if not me.alive:
             with self._best_lock:
-                self._best_cmd = ActionCmd(move="S", bomb=0, turn=state.turn)
+                self._best_cmd = ActionCmd(move=Move.STAY, bomb=0, turn=state.turn)
             self._search_future = None
             return
 
         snapshot = self._snapshot_state(state)
         self._stop_flag.clear()
         with self._best_lock:
-            self._best_cmd = ActionCmd(move="S", bomb=0, turn=state.turn)
+            self._best_cmd = ActionCmd(move=Move.STAY, bomb=0, turn=state.turn)
 
         self._search_future = _BOT_EXECUTOR.submit(
             self._run_search_sync,
             snapshot,
-            valid_masks.get(self.player_id, {}),
+            beat_packet.get("valid_actions", {}),
             self._stop_flag,
         )
 
@@ -114,25 +113,25 @@ class CppBotClient(IPlayer):
         me = next(p for p in players if p[0] == self.player_id)
         mx, my, alive = me[1], me[2], me[3]
         if not alive:
-            return ActionCmd(move="S", bomb=0, turn=turn)
+            return ActionCmd(move=Move.STAY, bomb=0, turn=turn)
 
         bomb_coords = {(bx, by) for _, bx, by, _ in bombs}
         danger = self._compute_danger_map(board, params, turn, bombs, flames)
 
-        # Candidate moves allowed by valid_mask (always fallback to "S")
-        candidate_moves = [m for m in ("U", "D", "L", "R", "S") if valid_mask.get(m, m == "S")]
+        # Candidate moves allowed by valid_mask (always fallback to Move.STAY)
+        candidate_moves = [m for m in Move if valid_mask.get(m, m is Move.STAY)]
         if not candidate_moves:
-            candidate_moves = ["S"]
+            candidate_moves = [Move.STAY]
 
         # Score each move by safety, escape reachability, and objective proximity
-        best_move = "S"
+        best_move = Move.STAY
         best_score = -1e9
         best_bomb = 0
 
         for move in candidate_moves:
             if stop_flag.is_set():
                 break
-            dx, dy = MOVE_DELTAS[move]
+            dx, dy = move.delta
             nx, ny = mx + dx, my + dy
             cell_danger = danger.get((nx, ny), 0.0)
             escape_space = self._bfs_safe_reach(board, (nx, ny), bomb_coords, danger, max_depth=4)
@@ -140,7 +139,7 @@ class CppBotClient(IPlayer):
             center_dist = abs(nx - board.width // 2) + abs(ny - board.height // 2)
 
             score = -cell_danger * 100.0 + min(escape_space, 8) * 4.0 - crate_dist * 0.8 - center_dist * 0.15
-            if move == "S":
+            if move is Move.STAY:
                 score -= 0.05  # Slight preference for moving over standing still unless safer
             score += self._rng.uniform(0.0, 0.02)
 
@@ -151,10 +150,10 @@ class CppBotClient(IPlayer):
                     self._best_cmd = ActionCmd(move=best_move, bomb=0, turn=turn)
 
         # Evaluate placing a bomb if legal and safe escape exists after moving away
-        if not stop_flag.is_set() and valid_mask.get("BOMB", False) and best_move != "S":
+        if not stop_flag.is_set() and valid_mask.get("BOMB", False) and best_move is not Move.STAY:
             hypothetical_bombs = list(bombs) + [(self.player_id, mx, my, turn + params.bomb_fuse)]
             hypo_danger = self._compute_danger_map(board, params, turn, hypothetical_bombs, flames)
-            dx, dy = MOVE_DELTAS[best_move]
+            dx, dy = best_move.delta
             tx, ty = mx + dx, my + dy
             # Only drop bomb if target move has a genuinely safe tile within 3 steps
             if self._has_completely_safe_escape(
@@ -191,10 +190,10 @@ class CppBotClient(IPlayer):
                     if not board.in_bounds(nx, ny):
                         break
                     tile = board.get_tile(nx, ny)
-                    if tile == TILE_WALL:
+                    if tile is Tile.WALL:
                         break
                     danger[(nx, ny)] = max(danger.get((nx, ny), 0.0), weight)
-                    if tile == TILE_CRATE:
+                    if tile.is_destructible:
                         break
 
         # Upcoming shrink warning
@@ -227,7 +226,7 @@ class CppBotClient(IPlayer):
                 if (
                     (nx, ny) not in seen
                     and board.in_bounds(nx, ny)
-                    and board.get_tile(nx, ny) == TILE_FLOOR
+                    and board.get_tile(nx, ny).is_walkable
                     and (nx, ny) not in bomb_coords
                 ):
                     seen.add((nx, ny))
@@ -257,7 +256,7 @@ class CppBotClient(IPlayer):
                 if (
                     (nx, ny) not in seen
                     and board.in_bounds(nx, ny)
-                    and board.get_tile(nx, ny) == TILE_FLOOR
+                    and board.get_tile(nx, ny).is_walkable
                     and (nx, ny) not in bomb_coords
                 ):
                     if danger.get((nx, ny), 0.0) == 0.0:
@@ -283,9 +282,9 @@ class CppBotClient(IPlayer):
                 if not board.in_bounds(nx, ny) or (nx, ny) in seen:
                     continue
                 tile = board.get_tile(nx, ny)
-                if tile == TILE_CRATE:
+                if tile is Tile.CRATE:
                     return d + 1
-                if tile == TILE_FLOOR and (nx, ny) not in bomb_coords:
+                if tile.is_walkable and (nx, ny) not in bomb_coords:
                     seen.add((nx, ny))
                     q.append((nx, ny, d + 1))
         return 12
@@ -299,7 +298,7 @@ class CppBotClient(IPlayer):
         px, py = pos
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
             nx, ny = px + dx, py + dy
-            if board.in_bounds(nx, ny) and board.get_tile(nx, ny) == TILE_CRATE:
+            if board.in_bounds(nx, ny) and board.get_tile(nx, ny) is Tile.CRATE:
                 return True
         for pid, ex, ey, alive in players:
             if pid != self.player_id and alive and abs(ex - px) + abs(ey - py) <= 3:

@@ -1,46 +1,56 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Optional
 
-from .models import TILE_FLOOR, TILE_WALL, MapParams
+from .models import MapParams, Tile
+
+
+def _coerce_tile(value: Tile | str) -> Tile:
+    return value if isinstance(value, Tile) else Tile(value)
 
 
 class Board:
     """2D square arena grid indexed by (x, y) with origin at top-left."""
 
-    def __init__(self, width: int, height: int, grid: Optional[list[list[str]]] = None) -> None:
+    def __init__(
+        self,
+        width: int,
+        height: int,
+        grid: Optional[Sequence[Sequence[Tile | str]]] = None,
+    ) -> None:
         self.width = width
         self.height = height
         if grid is not None:
             if len(grid) != height or any(len(row) != width for row in grid):
                 raise ValueError("Grid dimensions do not match width x height")
-            self.grid: list[list[str]] = [list(row) for row in grid]
+            self.grid: list[list[Tile]] = [[_coerce_tile(cell) for cell in row] for row in grid]
         else:
-            self.grid = [[TILE_FLOOR for _ in range(width)] for _ in range(height)]
+            self.grid = [[Tile.FLOOR for _ in range(width)] for _ in range(height)]
 
     @classmethod
-    def from_string_rows(cls, rows: list[str]) -> Board:
+    def from_string_rows(cls, rows: Sequence[str]) -> Board:
         """Construct a Board from a list of equal-length row strings."""
         height = len(rows)
         if height == 0:
             raise ValueError("Board rows cannot be empty")
         width = len(rows[0])
-        return cls(width=width, height=height, grid=[list(r) for r in rows])
+        return cls(width=width, height=height, grid=rows)
 
     def in_bounds(self, x: int, y: int) -> bool:
         """Return True iff (x, y) lies inside the board."""
         return 0 <= x < self.width and 0 <= y < self.height
 
-    def get_tile(self, x: int, y: int) -> str:
-        """Return the tile character at (x, y)."""
+    def get_tile(self, x: int, y: int) -> Tile:
+        """Return the Tile at (x, y)."""
         return self.grid[y][x]
 
-    def set_tile(self, x: int, y: int, tile: str) -> None:
-        """Set the tile character at (x, y)."""
-        self.grid[y][x] = tile
+    def set_tile(self, x: int, y: int, tile: Tile | str) -> None:
+        """Set the Tile at (x, y)."""
+        self.grid[y][x] = _coerce_tile(tile)
 
-    def snapshot_grid(self) -> list[list[str]]:
-        """Return a deep copy of the 2D character grid."""
+    def snapshot_grid(self) -> list[list[Tile]]:
+        """Return a deep copy of the 2D Tile grid."""
         return [list(row) for row in self.grid]
 
     def to_string_rows(self) -> list[str]:
@@ -48,7 +58,7 @@ class Board:
         return ["".join(row) for row in self.grid]
 
     def clone(self) -> Board:
-        """Return an independent copy of this Board."""
+        """Return an independent deep copy of this Board."""
         return Board(self.width, self.height, self.snapshot_grid())
 
     @staticmethod
@@ -75,8 +85,4 @@ class Board:
 
     def permanent_wall_rows(self) -> list[str]:
         """Return grid rows showing only permanent walls '#' and floor '.' (no crates)."""
-        rows: list[str] = []
-        for y in range(self.height):
-            row = [TILE_WALL if self.grid[y][x] == TILE_WALL else TILE_FLOOR for x in range(self.width)]
-            rows.append("".join(row))
-        return rows
+        return ["".join(Tile.WALL if tile is Tile.WALL else Tile.FLOOR for tile in row) for row in self.grid]

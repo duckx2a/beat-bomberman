@@ -308,9 +308,11 @@ class GameRoom:
                 if t_beat > now:
                     await asyncio.sleep(t_beat - now)
 
-                valid_masks = engine.compute_valid_masks()
                 ts_ms = int(time.time() * 1000)
-                await asyncio.gather(*(p.on_beat_start(engine, valid_masks, ts_ms) for p in self.players))
+                beat_packets = engine.serialize_all_beat_states(timestamp_ms=ts_ms)
+                await asyncio.gather(
+                    *(p.on_beat_start(engine, beat_packets[p.get_id()]) for p in self.players)
+                )
 
                 t_cutoff = t_beat + input_window_s
                 now_after_emit = time.monotonic()
@@ -330,16 +332,11 @@ class GameRoom:
                 # Keep running if there are still connected humans or test matches with bots only.
 
             # Broadcast final state snapshot before GAME_OVER so UI renders final blast/positions
-            final_masks = engine.compute_valid_masks()
             final_ts = int(time.time() * 1000)
+            final_packets = engine.serialize_all_beat_states(timestamp_ms=final_ts)
             for human in self._human_by_slot.values():
                 if human.connected:
-                    packet = engine.serialize_beat_state(
-                        player_id=human.player_id,
-                        valid_masks=final_masks,
-                        timestamp_ms=final_ts,
-                    )
-                    await human.send_json(packet)
+                    await human.send_json(final_packets[human.player_id])
 
             rankings = [r.to_dict() for r in engine.get_rankings()]
             self._last_rankings = rankings

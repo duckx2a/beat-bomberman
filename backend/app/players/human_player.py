@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
-from app.engine import VALID_MOVES, ActionCmd, InitConfig
+from app.engine import ActionCmd, InitConfig, Move
 from fastapi import WebSocket
 
 from .base import IPlayer
@@ -21,7 +21,7 @@ class WebSocketHumanPlayer(IPlayer):
         self.websocket = websocket
         self.connected = True
         self._current_turn: int = 0
-        self._buffered_cmd: ActionCmd = ActionCmd(move="S", bomb=0, turn=0)
+        self._buffered_cmd: ActionCmd = ActionCmd(move=Move.STAY, bomb=0, turn=0)
         self._locked_event = asyncio.Event()
 
     def get_id(self) -> int:
@@ -30,7 +30,7 @@ class WebSocketHumanPlayer(IPlayer):
     def mark_disconnected(self) -> None:
         """Mark the human socket as disconnected so Phase 1 eliminates the player."""
         self.connected = False
-        self._buffered_cmd = ActionCmd(move="S", bomb=0, turn=self._current_turn, disconnected=True)
+        self._buffered_cmd = ActionCmd(move=Move.STAY, bomb=0, turn=self._current_turn, disconnected=True)
         self._locked_event.set()
 
     async def send_json(self, payload: dict[str, Any]) -> bool:
@@ -50,47 +50,44 @@ class WebSocketHumanPlayer(IPlayer):
     async def on_beat_start(
         self,
         engine: "GameEngine",
-        valid_masks: dict[int, dict[str, bool]],
-        timestamp_ms: int,
+        beat_packet: dict[str, Any],
     ) -> None:
         self._current_turn = engine.state.turn
         if not self.connected:
-            self._buffered_cmd = ActionCmd(move="S", bomb=0, turn=self._current_turn, disconnected=True)
+            self._buffered_cmd = ActionCmd(move=Move.STAY, bomb=0, turn=self._current_turn, disconnected=True)
             self._locked_event.set()
             return
 
-        self._buffered_cmd = ActionCmd(move="S", bomb=0, turn=self._current_turn)
+        self._buffered_cmd = ActionCmd(move=Move.STAY, bomb=0, turn=self._current_turn)
         self._locked_event.clear()
-        packet = engine.serialize_beat_state(
-            player_id=self.player_id,
-            valid_masks=valid_masks,
-            timestamp_ms=timestamp_ms,
-        )
-        await self.send_json(packet)
+        await self.send_json(beat_packet)
 
     def receive_action_packet(self, payload: dict[str, Any]) -> None:
-        """Buffer an incoming ACTION_CMD packet from the WebSocket receiver."""
+        """Buffer an incoming ACTION_CMD packet; silently ignore malformed packets."""
         if not self.connected:
             return
         turn = payload.get("turn")
         if turn is not None and turn != self._current_turn:
             return
 
-        move = payload.get("move", "S")
-        bomb_raw = payload.get("bomb", 0)
-        bomb = bomb_raw if isinstance(bomb_raw, int) and not isinstance(bomb_raw, bool) else 0
-        if move not in VALID_MOVES or bomb not in (0, 1):
-            self._buffered_cmd = ActionCmd(move=str(move), bomb=bomb, turn=self._current_turn)
-            self._locked_event.set()
+        raw_move = payload.get("move", Move.STAY)
+        try:
+            move = raw_move if isinstance(raw_move, Move) else Move(raw_move)
+        except ValueError:
+            # Malformed move value; ignore packet
             return
 
-        self._buffered_cmd = ActionCmd(move=move, bomb=bomb, turn=self._current_turn)
+        bomb_raw = payload.get("bomb", 0)
+        if isinstance(bomb_raw, bool) or bomb_raw not in (0, 1):
+            return
+
+        self._buffered_cmd = ActionCmd(move=move, bomb=bomb_raw, turn=self._current_turn)
         if payload.get("locked", True):
             self._locked_event.set()
 
     async def harvest_action(self, timeout_ms: float) -> ActionCmd:
         if not self.connected:
-            return ActionCmd(move="S", bomb=0, turn=self._current_turn, disconnected=True)
+            return ActionCmd(move=Move.STAY, bomb=0, turn=self._current_turn, disconnected=True)
 
         if not self._locked_event.is_set() and timeout_ms > 0:
             try:
@@ -99,5 +96,5 @@ class WebSocketHumanPlayer(IPlayer):
                 pass
 
         if not self.connected:
-            return ActionCmd(move="S", bomb=0, turn=self._current_turn, disconnected=True)
+            return ActionCmd(move=Move.STAY, bomb=0, turn=self._current_turn, disconnected=True)
         return self._buffered_cmd

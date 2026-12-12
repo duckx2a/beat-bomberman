@@ -48,12 +48,12 @@ def test_shrink_eliminates_before_movement_and_clears_bombs_silently() -> None:
     assert engine.state.players[1].score == 1.0  # 2 - 1 - 0 = 1.0
 
 
-def test_disconnect_and_invalid_cmd_elimination() -> None:
+def test_disconnect_and_missing_cmd_elimination() -> None:
     engine = _open_engine([(2, 2), (6, 6), (8, 8)])
     engine.step_turn(
         {
             0: ActionCmd("S", 0, disconnected=True),
-            1: ActionCmd("INVALID", 0),
+            # Player 1 missing from actions dict -> treated as disconnected
             2: ActionCmd("S", 0),
         }
     )

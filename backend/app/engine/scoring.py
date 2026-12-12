@@ -37,6 +37,7 @@ def calculate_rankings_and_scores(state: GameState) -> list[PlayerRanking]:
             )
         )
 
+    # sorting by (survival rank, total score descending, player_id)
     rankings.sort(key=lambda item: (item.rank, -item.total_score, item.player_id))
     return rankings
 

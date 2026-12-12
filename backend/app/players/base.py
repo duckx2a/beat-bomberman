@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.engine import ActionCmd, InitConfig
 
@@ -26,8 +26,7 @@ class IPlayer(ABC):
     async def on_beat_start(
         self,
         engine: "GameEngine",
-        valid_masks: dict[int, dict[str, bool]],
-        timestamp_ms: int,
+        beat_packet: dict[str, Any],
     ) -> None:
         """Notify player of the new beat's state without blocking the beat loop."""
         raise NotImplementedError

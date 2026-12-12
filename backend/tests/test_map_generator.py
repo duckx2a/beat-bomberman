@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import deque
 
 import pytest
-from app.engine import TILE_CRATE, TILE_FLOOR, TILE_WALL, MapParams, StandardMapGenerator
+from app.engine import MapParams, StandardMapGenerator, Tile
 
 EXPECTED_TABLE = {
     2: (13, 300, 150, 20),
@@ -61,25 +61,25 @@ def test_spawns_safe_zone_exits_and_connectivity(p: int) -> None:
     for y in range(size):
         for x in range(size):
             if x == 0 or y == 0 or x == size - 1 or y == size - 1 or (x % 2 == 0 and y % 2 == 0):
-                assert board.get_tile(x, y) == TILE_WALL
+                assert board.get_tile(x, y) is Tile.WALL
 
     # Safe zone Manhattan <= 2 has no crates and >= 2 exits per spawn
     for sx, sy in spawns:
-        assert board.get_tile(sx, sy) == TILE_FLOOR
+        assert board.get_tile(sx, sy) is Tile.FLOOR
         exits = 0
         for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
             nx, ny = sx + dx, sy + dy
-            if board.in_bounds(nx, ny) and board.get_tile(nx, ny) == TILE_FLOOR:
+            if board.in_bounds(nx, ny) and board.get_tile(nx, ny) is Tile.FLOOR:
                 exits += 1
         assert exits >= 2
 
     for y in range(size):
         for x in range(size):
             if any(abs(x - sx) + abs(y - sy) <= 2 for sx, sy in spawns):
-                assert board.get_tile(x, y) != TILE_CRATE
+                assert board.get_tile(x, y) is not Tile.CRATE
 
     # Full connectivity ignoring crates
-    non_walls = {(x, y) for y in range(size) for x in range(size) if board.get_tile(x, y) != TILE_WALL}
+    non_walls = {(x, y) for y in range(size) for x in range(size) if board.get_tile(x, y) is not Tile.WALL}
     seen = {spawns[0]}
     q = deque([spawns[0]])
     while q:

@@ -1,30 +1,72 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from enum import StrEnum
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     # Avoid circular import issues by only importing Board for type checking
     from .board import Board
 
-TILE_WALL = "#"
-TILE_CRATE = "+"
-TILE_FLOOR = "."
+
+class Tile(StrEnum):
+    """Arena terrain tile types matching spec Section 3.1 symbols."""
+
+    WALL = "#"
+    CRATE = "+"
+    FLOOR = "."
+
+    @property
+    def is_walkable(self) -> bool:
+        """Return True iff players can enter this terrain tile."""
+        return self is Tile.FLOOR
+
+    @property
+    def is_destructible(self) -> bool:
+        """Return True iff explosions can destroy this terrain tile."""
+        return self is Tile.CRATE
+
+    @property
+    def blocks_blast(self) -> bool:
+        """Return True iff explosion rays stop upon reaching this tile."""
+        return self is not Tile.FLOOR
+
 
 BOMB_CAPACITY = 2
 BOMB_RANGE = 3
 BOMB_FUSE = 4
 FLAME_DURATION = 2  # Lethal on explosion turn t and t + 1
 
-MOVE_DELTAS: dict[str, tuple[int, int]] = {
-    "U": (0, -1),
-    "D": (0, 1),
-    "L": (-1, 0),
-    "R": (1, 0),
-    "S": (0, 0),
+
+class Move(StrEnum):
+    """Player movement directions matching spec Section 3.1."""
+
+    UP = "U"
+    DOWN = "D"
+    LEFT = "L"
+    RIGHT = "R"
+    STAY = "S"
+
+    @property
+    def delta(self) -> tuple[int, int]:
+        """Return (dx, dy) grid displacement for this move."""
+        return _MOVE_DELTAS[self]
+
+    @classmethod
+    def cardinals(cls):
+        """Return the four directional moves (excluding STAY)."""
+        return (cls.UP, cls.DOWN, cls.LEFT, cls.RIGHT)
+
+
+_MOVE_DELTAS: dict[Move, tuple[int, int]] = {
+    Move.UP: (0, -1),
+    Move.DOWN: (0, 1),
+    Move.LEFT: (-1, 0),
+    Move.RIGHT: (1, 0),
+    Move.STAY: (0, 0),
 }
-VALID_MOVES: frozenset[str] = frozenset(MOVE_DELTAS.keys())
 
 
 @dataclass(frozen=True)
@@ -77,22 +119,18 @@ class MapParams:
 
 @dataclass(frozen=True)
 class ActionCmd:
-    """Player action command for a single turn."""
+    """Player action command for a single turn (always syntactically valid)."""
 
-    move: str = "S"
+    move: Move = Move.STAY
     bomb: int = 0
     turn: Optional[int] = None
     disconnected: bool = False
 
-    def is_syntactically_valid(self) -> bool:
-        """Return True iff the command is connected and uses legal move/bomb symbols."""
-        if self.disconnected:
-            return False
-        if self.move not in VALID_MOVES:
-            return False
+    def __post_init__(self) -> None:
+        if not isinstance(self.move, Move):
+            object.__setattr__(self, "move", Move(self.move))
         if isinstance(self.bomb, bool) or self.bomb not in (0, 1):
-            return False
-        return True
+            raise ValueError(f"bomb must be 0 or 1, got {self.bomb!r}")
 
 
 @dataclass
@@ -144,32 +182,26 @@ class PendingExplosion:
 class InitConfig:
     """Match initialization payload sent to players before beat 0."""
 
+    params: MapParams
     bpm: int
     cutoff_ms: int
-    board_size: int
-    max_turns: int
-    bomb_fuse: int
-    bomb_range: int
-    bomb_capacity: int
-    first_shrink_turn: int
-    shrink_interval: int
-    player_count: int
-    permanent_walls_grid: list[str] = field(default_factory=list)
+    permanent_walls_grid: tuple[str, ...] = ()
 
     def to_packet(self, player_id: int) -> dict:
         """Serialize the INIT packet matching spec Section 4.2."""
+        p = self.params
         return {
             "type": "INIT",
             "player_id": player_id,
             "bpm": self.bpm,
             "cutoff_ms": self.cutoff_ms,
-            "board_size": self.board_size,
-            "max_turns": self.max_turns,
-            "bomb_fuse": self.bomb_fuse,
-            "bomb_range": self.bomb_range,
-            "bomb_capacity": self.bomb_capacity,
-            "first_shrink_turn": self.first_shrink_turn,
-            "shrink_interval": self.shrink_interval,
+            "board_size": p.board_size,
+            "max_turns": p.max_turns,
+            "bomb_fuse": p.bomb_fuse,
+            "bomb_range": p.bomb_range,
+            "bomb_capacity": p.bomb_capacity,
+            "first_shrink_turn": p.first_shrink_turn,
+            "shrink_interval": p.shrink_interval,
         }
 
 
@@ -224,6 +256,12 @@ class GameState:
                 return p
         raise KeyError(f"Unknown player_id: {player_id}")
 
-    def alive_players(self) -> list[PlayerState]:
-        """Return all currently alive players."""
-        return [p for p in self.players if p.alive]
+    def alive_players(self) -> Iterator[PlayerState]:
+        """Yield all currently alive players lazily."""
+        for p in self.players:
+            if p.alive:
+                yield p
+
+    def is_game_over(self) -> bool:
+        """Return True when <= 1 player remains alive or turn reaches max_turns."""
+        return sum(1 for _ in self.alive_players()) <= 1 or self.turn >= self.params.max_turns

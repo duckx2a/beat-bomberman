@@ -182,7 +182,7 @@ def test_compute_danger_masks_and_serialization() -> None:
 
     # Move P0 to (3, 4) where (3, 5) is in bomb (6,5) range, while U/L/R/S are safe
     engine.state.players[0].x, engine.state.players[0].y = 3, 4
-    packet = engine.serialize_beat_state(player_id=0)
+    packet = engine.serialize_beat_state(player_id=0, timestamp_ms=123456)
     assert packet["danger_actions"] == {
         "U": False,
         "D": True,  # stepping down onto (3,5) enters bomb (6,5) blast range
@@ -190,3 +190,10 @@ def test_compute_danger_masks_and_serialization() -> None:
         "R": False,  # blocked by wall (4,4), stays at safe (3,4)
         "S": False,
     }
+
+    all_packets = engine.serialize_all_beat_states(timestamp_ms=123456)
+    assert set(all_packets.keys()) == {0, 1}
+    assert all_packets[0] == packet
+    assert all_packets[0]["board"] is all_packets[1]["board"]
+    assert all_packets[0]["players"] is all_packets[1]["players"]
+    assert all_packets[0]["danger_actions"] != all_packets[1]["danger_actions"]

@@ -6,9 +6,9 @@ from collections import deque
 from typing import Optional
 
 from .board import Board
-from .models import TILE_CRATE, TILE_FLOOR, TILE_WALL, MapParams
+from .models import MapParams, Tile
 
-CRATE_SPAWN_PROBABILITY = 0.42
+CRATE_SPAWN_PROBABILITY = 0.36
 
 
 class IMapGenerator(ABC):
@@ -25,7 +25,7 @@ class IMapGenerator(ABC):
 
 
 class StandardMapGenerator(IMapGenerator):
-    """Standard Bomberman map generator following spec Section 3.3."""
+    """Standard Bomberman map generator."""
 
     def generate(
         self,
@@ -51,9 +51,9 @@ class StandardMapGenerator(IMapGenerator):
         for y in range(size):
             for x in range(size):
                 if Board.is_static_permanent_wall(x, y, size):
-                    board.set_tile(x, y, TILE_WALL)
+                    board.set_tile(x, y, Tile.WALL)
                 else:
-                    board.set_tile(x, y, TILE_FLOOR)
+                    board.set_tile(x, y, Tile.FLOOR)
         return board
 
     @staticmethod
@@ -99,7 +99,7 @@ class StandardMapGenerator(IMapGenerator):
 
         for y in range(1, size - 1):
             for x in range(1, size - 1):
-                if (x, y) in visited or board.get_tile(x, y) != TILE_FLOOR:
+                if (x, y) in visited or board.get_tile(x, y) is not Tile.FLOOR:
                     continue
 
                 if num_players == 2:
@@ -119,8 +119,8 @@ class StandardMapGenerator(IMapGenerator):
 
                 if rng.random() < CRATE_SPAWN_PROBABILITY:
                     for ox, oy in orbit:
-                        if board.get_tile(ox, oy) == TILE_FLOOR:
-                            board.set_tile(ox, oy, TILE_CRATE)
+                        if board.get_tile(ox, oy) is Tile.FLOOR:
+                            board.set_tile(ox, oy, Tile.CRATE)
 
     @staticmethod
     def _orbit_180(x: int, y: int, size: int) -> list[tuple[int, int]]:
@@ -141,12 +141,12 @@ class StandardMapGenerator(IMapGenerator):
     def _validate_board(board: Board, spawns: list[tuple[int, int]]) -> bool:
         # 1. Each spawn must have >= 2 passable '.' cardinal exits
         for sx, sy in spawns:
-            if board.get_tile(sx, sy) != TILE_FLOOR:
+            if not board.get_tile(sx, sy).is_walkable:
                 return False
             exits = 0
             for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
                 nx, ny = sx + dx, sy + dy
-                if board.in_bounds(nx, ny) and board.get_tile(nx, ny) == TILE_FLOOR:
+                if board.in_bounds(nx, ny) and board.get_tile(nx, ny).is_walkable:
                     exits += 1
             if exits < 2:
                 return False
@@ -156,7 +156,7 @@ class StandardMapGenerator(IMapGenerator):
             (x, y)
             for y in range(board.height)
             for x in range(board.width)
-            if board.get_tile(x, y) != TILE_WALL
+            if board.get_tile(x, y) is not Tile.WALL
         ]
         if not non_wall_cells:
             return False
@@ -168,7 +168,11 @@ class StandardMapGenerator(IMapGenerator):
             cx, cy = q.popleft()
             for dx, dy in ((0, -1), (0, 1), (-1, 0), (1, 0)):
                 nx, ny = cx + dx, cy + dy
-                if board.in_bounds(nx, ny) and (nx, ny) not in seen and board.get_tile(nx, ny) != TILE_WALL:
+                if (
+                    board.in_bounds(nx, ny)
+                    and (nx, ny) not in seen
+                    and board.get_tile(nx, ny) is not Tile.WALL
+                ):
                     seen.add((nx, ny))
                     q.append((nx, ny))
 

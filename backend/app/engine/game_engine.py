@@ -2,21 +2,10 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from typing import Optional
+from typing import Any, Optional
 
 from .map_generator import IMapGenerator, StandardMapGenerator
-from .models import (
-    MOVE_DELTAS,
-    TILE_CRATE,
-    TILE_FLOOR,
-    TILE_WALL,
-    ActionCmd,
-    GameState,
-    InitConfig,
-    MapParams,
-    PlayerRanking,
-    PlayerState,
-)
+from .models import ActionCmd, GameState, InitConfig, MapParams, Move, PlayerRanking, PlayerState, Tile
 from .phases import (
     BombPlacementPhase,
     ExplosionPhase,
@@ -67,33 +56,25 @@ class GameEngine:
 
     def build_init_config(self, bpm: int, cutoff_ms: int) -> InitConfig:
         """Build an InitConfig object for initializing clients and C++ bots."""
-        p = self.state.params
         return InitConfig(
+            params=self.state.params,
             bpm=bpm,
             cutoff_ms=cutoff_ms,
-            board_size=p.board_size,
-            max_turns=p.max_turns,
-            bomb_fuse=p.bomb_fuse,
-            bomb_range=p.bomb_range,
-            bomb_capacity=p.bomb_capacity,
-            first_shrink_turn=p.first_shrink_turn,
-            shrink_interval=p.shrink_interval,
-            player_count=p.player_count,
-            permanent_walls_grid=self.state.board.permanent_wall_rows(),
+            permanent_walls_grid=tuple(self.state.board.permanent_wall_rows()),
         )
 
     def step_turn(self, actions: dict[int, ActionCmd]) -> GameState:
         """Execute all 5 phases strictly in order for the current turn."""
         if self.is_game_over():
             return self.state
+
         for phase in self.phases:
             phase.execute(self.state, actions)
         return self.state
 
     def is_game_over(self) -> bool:
-        """Return True when <= 1 player remains alive or turn reaches max_turns."""
-        alive_count = sum(1 for p in self.state.players if p.alive)
-        return alive_count <= 1 or self.state.turn >= self.state.params.max_turns
+        """Return True when the game is over."""
+        return self.state.is_game_over()
 
     def get_rankings(self) -> list[PlayerRanking]:
         """Compute current/final rankings and scores."""
@@ -110,29 +91,22 @@ class GameEngine:
         masks: dict[int, dict[str, bool]] = {}
         for p in state.players:
             if not p.alive or (shrink_layer is not None and board.is_in_shrink_ring(p.x, p.y, shrink_layer)):
-                masks[p.id] = {
-                    "U": False,
-                    "D": False,
-                    "L": False,
-                    "R": False,
-                    "S": False,
-                    "BOMB": False,
-                }
+                masks[p.id] = {m: False for m in Move} | {"BOMB": False}
                 continue
 
             mask: dict[str, bool] = {}
-            for move_key in ("U", "D", "L", "R"):
-                dx, dy = MOVE_DELTAS[move_key]
+            for move in Move.cardinals():
+                dx, dy = move.delta
                 nx, ny = p.x + dx, p.y + dy
                 can_move = (
                     board.in_bounds(nx, ny)
-                    and board.get_tile(nx, ny) == TILE_FLOOR
+                    and board.get_tile(nx, ny).is_walkable
                     and (nx, ny) not in bomb_coords
                     and (shrink_layer is None or not board.is_in_shrink_ring(nx, ny, shrink_layer))
                 )
-                mask[move_key] = can_move
+                mask[move] = can_move
 
-            mask["S"] = True
+            mask[Move.STAY] = True
             mask["BOMB"] = (p.x, p.y) not in bomb_coords and owner_counts[p.id] < state.params.bomb_capacity
             masks[p.id] = mask
 
@@ -156,10 +130,10 @@ class GameEngine:
                     if not board.in_bounds(nx, ny):
                         break
                     tile = board.get_tile(nx, ny)
-                    if tile == TILE_WALL:
+                    if tile is Tile.WALL:
                         break
                     danger_cells.add((nx, ny))
-                    if tile == TILE_CRATE or (nx, ny) in bomb_coords:
+                    if tile.is_destructible or (nx, ny) in bomb_coords:
                         break
 
         return danger_cells
@@ -176,38 +150,24 @@ class GameEngine:
         danger_masks: dict[int, dict[str, bool]] = {}
         for p in state.players:
             p_valid = masks.get(p.id, {})
-            if not p.alive or not p_valid.get("S", False):
-                danger_masks[p.id] = {
-                    "U": False,
-                    "D": False,
-                    "L": False,
-                    "R": False,
-                    "S": False,
-                }
+            if not p.alive or not p_valid.get(Move.STAY, False):
+                danger_masks[p.id] = {m: False for m in Move}
                 continue
 
             d_mask: dict[str, bool] = {}
-            for move_key in ("U", "D", "L", "R", "S"):
-                if move_key == "S" or not p_valid.get(move_key, False):
+            for move in Move:
+                if move is Move.STAY or not p_valid.get(move, False):
                     tx, ty = p.x, p.y
                 else:
-                    dx, dy = MOVE_DELTAS[move_key]
+                    dx, dy = move.delta
                     tx, ty = p.x + dx, p.y + dy
-                d_mask[move_key] = (tx, ty) in danger_cells
+                d_mask[move] = (tx, ty) in danger_cells
             danger_masks[p.id] = d_mask
 
         return danger_masks
 
-    def serialize_beat_state(
-        self,
-        player_id: int,
-        valid_masks: Optional[dict[int, dict[str, bool]]] = None,
-        timestamp_ms: Optional[int] = None,
-        danger_masks: Optional[dict[int, dict[str, bool]]] = None,
-    ) -> dict:
-        """Serialize BEAT_STATE JSON packet for a specific player."""
-        v_masks = valid_masks if valid_masks is not None else self.compute_valid_masks()
-        d_masks = danger_masks if danger_masks is not None else self.compute_danger_masks(valid_masks=v_masks)
+    def _build_base_beat_packet(self, timestamp_ms: Optional[int] = None) -> dict[str, Any]:
+        """Build the player-independent portion of a BEAT_STATE packet."""
         ts = timestamp_ms if timestamp_ms is not None else int(time.time() * 1000)
 
         # Collapse per-owner FlameRecords into one record per cell with max last_lethal_turn
@@ -252,12 +212,43 @@ class GameEngine:
                 }
                 for (x, y), lethal_turn in sorted(flame_cells.items(), key=lambda kv: (kv[0][1], kv[0][0]))
             ],
+        }
+
+    def serialize_all_beat_states(self, timestamp_ms: Optional[int] = None) -> dict[int, dict[str, Any]]:
+        """Serialize BEAT_STATE JSON packets for all players, computing shared state once."""
+        v_masks = self.compute_valid_masks()
+        d_masks = self.compute_danger_masks(valid_masks=v_masks)
+        base_packet = self._build_base_beat_packet(timestamp_ms=timestamp_ms)
+
+        return {
+            p.id: {
+                **base_packet,
+                "valid_actions": v_masks[p.id],
+                "danger_actions": d_masks[p.id],
+            }
+            for p in self.state.players
+        }
+
+    def serialize_beat_state(
+        self,
+        player_id: int,
+        timestamp_ms: Optional[int] = None,
+        valid_masks: Optional[dict[int, dict[str, bool]]] = None,  # mask cache
+        danger_masks: Optional[dict[int, dict[str, bool]]] = None,  # mask cache
+    ) -> dict[str, Any]:
+        """Serialize BEAT_STATE JSON packet for a specific player."""
+        v_masks = valid_masks or self.compute_valid_masks()
+        d_masks = danger_masks or self.compute_danger_masks(valid_masks=v_masks)
+        base_packet = self._build_base_beat_packet(timestamp_ms=timestamp_ms)
+
+        return {
+            **base_packet,
             "valid_actions": v_masks.get(
                 player_id,
-                {"U": False, "D": False, "L": False, "R": False, "S": False, "BOMB": False},
+                {m: False for m in Move} | {"BOMB": False},
             ),
             "danger_actions": d_masks.get(
                 player_id,
-                {"U": False, "D": False, "L": False, "R": False, "S": False},
+                {m: False for m in Move},
             ),
         }
