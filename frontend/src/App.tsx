@@ -299,7 +299,7 @@ export const App: React.FC = () => {
   }, [beatClock, clearFightTimer, refreshRooms, updateIntent, updateNextBuffer]);
 
   const tryQueueMove = useCallback(
-    (dir: MoveDir) => {
+    (dir: MoveDir, allowPreBuffer = true) => {
       const state = beatStateRef.current;
       const cfg = initConfigRef.current;
       if (!state || !cfg) return;
@@ -309,7 +309,9 @@ export const App: React.FC = () => {
 
       const inCountdown = countdownRef.current !== null && countdownRef.current > 0;
       if (inCountdown || intentRef.current.locked) {
-        updateNextBuffer({ ...nextBufferRef.current, move: dir });
+        if (allowPreBuffer) {
+          updateNextBuffer({ ...nextBufferRef.current, move: dir });
+        }
         return;
       }
 
@@ -327,7 +329,7 @@ export const App: React.FC = () => {
     [beatClock, updateIntent, updateNextBuffer]
   );
 
-  const tryToggleBomb = useCallback(() => {
+  const tryToggleBomb = useCallback((allowPreBuffer = true) => {
     const state = beatStateRef.current;
     const cfg = initConfigRef.current;
     if (!state || !cfg) return;
@@ -337,10 +339,12 @@ export const App: React.FC = () => {
 
     const inCountdown = countdownRef.current !== null && countdownRef.current > 0;
     if (inCountdown || intentRef.current.locked) {
-      updateNextBuffer({
-        ...nextBufferRef.current,
-        bomb: nextBufferRef.current.bomb === 1 ? 0 : 1,
-      });
+      if (allowPreBuffer) {
+        updateNextBuffer({
+          ...nextBufferRef.current,
+          bomb: nextBufferRef.current.bomb === 1 ? 0 : 1,
+        });
+      }
       return;
     }
 
@@ -408,7 +412,14 @@ export const App: React.FC = () => {
   };
 
   const inMatch = Boolean(initConfig && beatState);
-  const canPreBuffer = (countdown !== null && countdown > 0) || queuedIntent.locked;
+  const localPlayer =
+    initConfig && beatState
+      ? beatState.players.find((p) => p.id === initConfig.player_id)
+      : undefined;
+  const controlsDisabled =
+    (countdown !== null && countdown > 0) ||
+    Boolean(gameOver) ||
+    !localPlayer?.alive;
 
   const isNextStepInDanger = Boolean(
     initConfig &&
@@ -549,8 +560,8 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={!canPreBuffer && !beatState.valid_actions.U}
-                    onClick={() => tryQueueMove("U")}
+                    disabled={controlsDisabled || !beatState.valid_actions.U}
+                    onClick={() => tryQueueMove("U", false)}
                   >
                     ▲
                   </button>
@@ -558,23 +569,24 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={!canPreBuffer && !beatState.valid_actions.L}
-                    onClick={() => tryQueueMove("L")}
+                    disabled={controlsDisabled || !beatState.valid_actions.L}
+                    onClick={() => tryQueueMove("L", false)}
                   >
                     ◀
                   </button>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => tryQueueMove("S")}
+                    disabled={controlsDisabled || !beatState.valid_actions.S}
+                    onClick={() => tryQueueMove("S", false)}
                   >
                     ●
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={!canPreBuffer && !beatState.valid_actions.R}
-                    onClick={() => tryQueueMove("R")}
+                    disabled={controlsDisabled || !beatState.valid_actions.R}
+                    onClick={() => tryQueueMove("R", false)}
                   >
                     ▶
                   </button>
@@ -582,8 +594,8 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={!canPreBuffer && !beatState.valid_actions.D}
-                    onClick={() => tryQueueMove("D")}
+                    disabled={controlsDisabled || !beatState.valid_actions.D}
+                    onClick={() => tryQueueMove("D", false)}
                   >
                     ▼
                   </button>
@@ -592,8 +604,8 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   className={`btn btn-sm ${queuedIntent.bomb === 1 || nextBuffer.bomb === 1 ? "btn-primary" : "btn-secondary"}`}
-                  disabled={!canPreBuffer && !beatState.valid_actions.BOMB}
-                  onClick={tryToggleBomb}
+                  disabled={controlsDisabled || !beatState.valid_actions.BOMB}
+                  onClick={() => tryToggleBomb(false)}
                 >
                   {queuedIntent.bomb === 1
                     ? "Bomb Queued (Cancel)"
