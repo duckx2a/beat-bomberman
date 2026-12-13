@@ -1,12 +1,13 @@
 import React, { useState } from "react";
-import { RoomStatePacket } from "../types/protocol";
+import { BotDifficulty, RoomStatePacket } from "../types/protocol";
 
 interface RoomWaitingViewProps {
   roomState: RoomStatePacket;
   mySlotId: string | null;
   error: string | null;
   onToggleReady: (ready: boolean) => void;
-  onAddBot: () => void;
+  onAddBot: (difficulty: BotDifficulty) => void;
+  onSetBotDifficulty: (slotId: string, difficulty: BotDifficulty) => void;
   onRemoveBot: (slotId: string) => void;
   onUpdateConfig: (bpm: number, cutoffMs: number) => void;
   onStartGame: () => void;
@@ -15,24 +16,39 @@ interface RoomWaitingViewProps {
 
 const QUICK_BPMS = [50, 70, 100] as const;
 
+const DIFFICULTY_OPTIONS: ReadonlyArray<{
+  value: BotDifficulty;
+  label: string;
+  hint: string;
+}> = [
+  { value: "easy", label: "Easy · 新手", hint: "短視野＋反應延遲，適合休閒練習" },
+  { value: "normal", label: "Normal · 標準", hint: "平衡戰術，推薦與真人對戰" },
+  { value: "hard", label: "Hard · 困難", hint: "多回合威脅推演與隧道防禦" },
+  { value: "master", label: "Master · 大師", hint: "完整碰撞博弈＋64格殘局求解" },
+];
+
 export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
   roomState,
   mySlotId,
   error,
   onToggleReady,
   onAddBot,
+  onSetBotDifficulty,
   onRemoveBot,
   onUpdateConfig,
   onStartGame,
   onLeaveRoom,
 }) => {
   const [customBpm, setCustomBpm] = useState("");
+  const [newBotDifficulty, setNewBotDifficulty] = useState<BotDifficulty>("normal");
   const me = roomState.participants.find((p) => p.slot_id === mySlotId);
   const allHumansReady = roomState.participants
     .filter((p) => !p.is_bot)
     .every((p) => p.ready);
   const canStart = roomState.participants.length >= 2 && allHumansReady;
   const isFull = roomState.participants.length >= roomState.max_players;
+  const selectedHint =
+    DIFFICULTY_OPTIONS.find((d) => d.value === newBotDifficulty)?.hint ?? "";
 
   const handleApplyCustom = (e: React.FormEvent) => {
     e.preventDefault();
@@ -92,42 +108,84 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
       </div>
 
       <div className="participants-grid">
-        {roomState.participants.map((p, idx) => (
-          <div key={p.slot_id} className={`participant-card ${p.slot_id === mySlotId ? "is-me" : ""}`}>
-            <div className="participant-info">
-              <span className="slot-index">#{idx + 1}</span>
-              <div>
-                <div className="participant-name">
-                  {p.name} {p.slot_id === mySlotId && <span className="tag-you">YOU</span>}
+        {roomState.participants.map((p, idx) => {
+          const diff: BotDifficulty = p.bot_difficulty ?? "normal";
+          return (
+            <div key={p.slot_id} className={`participant-card ${p.slot_id === mySlotId ? "is-me" : ""}`}>
+              <div className="participant-info">
+                <span className="slot-index">#{idx + 1}</span>
+                <div>
+                  <div className="participant-name">
+                    {p.name} {p.slot_id === mySlotId && <span className="tag-you">YOU</span>}
+                  </div>
+                  <div className="participant-kind">
+                    {p.is_bot ? "C++ AI Bot" : "Human Player"}
+                  </div>
                 </div>
-                <div className="participant-kind">{p.is_bot ? "AI Bot" : "Human Player"}</div>
+              </div>
+
+              <div className="participant-actions">
+                {p.is_bot ? (
+                  <select
+                    aria-label={`${p.name} difficulty`}
+                    className={`bot-difficulty-select diff-${diff}`}
+                    value={diff}
+                    onChange={(e) =>
+                      onSetBotDifficulty(p.slot_id, e.target.value as BotDifficulty)
+                    }
+                  >
+                    {DIFFICULTY_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className={`ready-pill ${p.ready ? "ready" : "not-ready"}`}>
+                    {p.ready ? "READY" : "WAITING"}
+                  </span>
+                )}
+                {p.is_bot && (
+                  <button
+                    type="button"
+                    className="btn-icon-remove"
+                    title="Remove Bot"
+                    onClick={() => onRemoveBot(p.slot_id)}
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
             </div>
-
-            <div className="participant-actions">
-              <span className={`ready-pill ${p.ready ? "ready" : "not-ready"}`}>
-                {p.ready ? "READY" : "WAITING"}
-              </span>
-              {p.is_bot && (
-                <button
-                  type="button"
-                  className="btn-icon-remove"
-                  title="Remove Bot"
-                  onClick={() => onRemoveBot(p.slot_id)}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="waiting-controls">
         <div className="waiting-left-actions">
-          <button type="button" className="btn btn-secondary" onClick={onAddBot} disabled={isFull}>
-            + Add AI Bot
-          </button>
+          <div className="add-bot-group">
+            <select
+              aria-label="New bot difficulty"
+              className={`bot-difficulty-select diff-${newBotDifficulty}`}
+              value={newBotDifficulty}
+              onChange={(e) => setNewBotDifficulty(e.target.value as BotDifficulty)}
+              title={selectedHint}
+            >
+              {DIFFICULTY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onAddBot(newBotDifficulty)}
+              disabled={isFull}
+            >
+              + Add AI Bot
+            </button>
+          </div>
           {me && (
             <button
               type="button"
@@ -148,6 +206,7 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
           Start Match ({roomState.participants.length} Players)
         </button>
       </div>
+      <p className="bot-difficulty-hint">{selectedHint}</p>
     </div>
   );
 };

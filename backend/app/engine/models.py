@@ -142,6 +142,7 @@ class PlayerState:
     y: int
     name: str = ""
     is_bot: bool = False
+    bot_difficulty: Optional[str] = None
     alive: bool = True
     death_turn: Optional[int] = None
     death_cause: Optional[str] = None  # "flame" | "shrink" | "disconnect"
@@ -219,6 +220,7 @@ class PlayerRanking:
     survival_score: float
     kill_share: float
     total_score: float
+    bot_difficulty: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
@@ -226,6 +228,7 @@ class PlayerRanking:
             "player_id": self.player_id,
             "name": self.name,
             "is_bot": self.is_bot,
+            "bot_difficulty": self.bot_difficulty,
             "alive": self.alive,
             "death_turn": self.death_turn,
             "death_cause": self.death_cause,

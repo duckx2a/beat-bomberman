@@ -34,6 +34,7 @@ def calculate_rankings_and_scores(state: GameState) -> list[PlayerRanking]:
                 survival_score=survival_score,
                 kill_share=p.kill_share,
                 total_score=total_score,
+                bot_difficulty=p.bot_difficulty,
             )
         )
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
+from collections.abc import Sequence
 from typing import Any, Optional
 
 from .map_generator import IMapGenerator, StandardMapGenerator
@@ -37,20 +38,33 @@ class GameEngine:
     @classmethod
     def create_match(
         cls,
-        player_specs: list[tuple[str, bool]],
+        player_specs: Sequence[tuple[str, bool] | tuple[str, bool, Optional[str]]],
         map_generator: Optional[IMapGenerator] = None,
         seed: Optional[int] = None,
     ) -> GameEngine:
-        """Create a new match from a list of (name, is_bot) tuples."""
+        """Create a new match from a list of (name, is_bot[, bot_difficulty]) tuples."""
         num_players = len(player_specs)
         params = MapParams.for_player_count(num_players)
         generator = map_generator or StandardMapGenerator()
         board, spawns = generator.generate(num_players, seed=seed)
 
-        players = [
-            PlayerState(id=i, x=spawns[i][0], y=spawns[i][1], name=name, is_bot=is_bot)
-            for i, (name, is_bot) in enumerate(player_specs)
-        ]
+        players: list[PlayerState] = []
+        for i, spec in enumerate(player_specs):
+            if len(spec) == 3:
+                name, is_bot, bot_difficulty = spec
+            else:
+                name, is_bot = spec
+                bot_difficulty = None
+            players.append(
+                PlayerState(
+                    id=i,
+                    x=spawns[i][0],
+                    y=spawns[i][1],
+                    name=name,
+                    is_bot=is_bot,
+                    bot_difficulty=bot_difficulty,
+                )
+            )
         state = GameState(board=board, params=params, players=players, turn=0)
         return cls(state=state)
 
@@ -188,6 +202,7 @@ class GameEngine:
                     "id": p.id,
                     "name": p.name,
                     "is_bot": p.is_bot,
+                    "bot_difficulty": p.bot_difficulty,
                     "x": p.x,
                     "y": p.y,
                     "alive": p.alive,

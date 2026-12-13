@@ -1,0 +1,12 @@
+.git
+.venv
+backend/.venv
+backend/.pytest_cache
+backend/*.so
+backend/*.dylib
+cpp_ai/build
+frontend/node_modules
+frontend/dist
+**/__pycache__
+*.pyc
+.DS_Store

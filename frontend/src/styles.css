@@ -333,6 +333,86 @@ body {
 .waiting-left-actions {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.add-bot-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bot-difficulty-select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.bot-difficulty-select.diff-easy {
+  border-color: rgba(52, 211, 153, 0.55);
+  color: var(--emerald);
+}
+
+.bot-difficulty-select.diff-normal {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: var(--accent);
+}
+
+.bot-difficulty-select.diff-hard {
+  border-color: rgba(245, 158, 11, 0.6);
+  color: var(--amber);
+}
+
+.bot-difficulty-select.diff-master {
+  border-color: rgba(244, 63, 94, 0.65);
+  color: #fb7185;
+}
+
+.diff-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
+
+.diff-badge.diff-easy {
+  background: rgba(52, 211, 153, 0.16);
+  color: var(--emerald);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+}
+
+.diff-badge.diff-normal {
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--accent);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.diff-badge.diff-hard {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--amber);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.diff-badge.diff-master {
+  background: rgba(244, 63, 94, 0.18);
+  color: #fb7185;
+  border: 1px solid rgba(244, 63, 94, 0.5);
+}
+
+.bot-difficulty-hint {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
 }
 
 .match-layout {

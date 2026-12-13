@@ -48,7 +48,35 @@ class WaitingState(IRoomState):
             participant.ready = bool(payload.get("ready", not participant.ready))
             await room.broadcast_room_state()
         elif msg_type == "ADD_BOT":
-            room.add_bot(payload.get("name"))
+            try:
+                room.add_bot(
+                    name=payload.get("name"),
+                    difficulty=payload.get("difficulty"),
+                )
+            except ValueError as exc:
+                await room.send_to_participant(participant, {"type": "ERROR", "message": str(exc)})
+                return
+            await room.broadcast_room_state()
+        elif msg_type == "SET_BOT_DIFFICULTY":
+            slot_id = payload.get("slot_id")
+            difficulty = payload.get("difficulty")
+            if not isinstance(slot_id, str) or not isinstance(difficulty, str):
+                await room.send_to_participant(
+                    participant,
+                    {"type": "ERROR", "message": "SET_BOT_DIFFICULTY requires string slot_id and difficulty"},
+                )
+                return
+            try:
+                updated = room.set_bot_difficulty(slot_id, difficulty)
+            except ValueError as exc:
+                await room.send_to_participant(participant, {"type": "ERROR", "message": str(exc)})
+                return
+            if not updated:
+                await room.send_to_participant(
+                    participant,
+                    {"type": "ERROR", "message": f"Bot slot not found: {slot_id}"},
+                )
+                return
             await room.broadcast_room_state()
         elif msg_type == "REMOVE_BOT":
             room.remove_bot(payload.get("slot_id"))

@@ -1,4 +1,5 @@
 export type MoveDir = "U" | "D" | "L" | "R" | "S";
+export type BotDifficulty = "easy" | "normal" | "hard" | "master";
 
 export interface ValidActions {
   U: boolean;
@@ -22,6 +23,7 @@ export interface RoomParticipant {
   name: string;
   is_bot: boolean;
   ready: boolean;
+  bot_difficulty?: BotDifficulty | null;
   player_id: number | null;
 }
 
@@ -80,6 +82,7 @@ export interface BeatPlayer {
   id: number;
   name: string;
   is_bot: boolean;
+  bot_difficulty?: BotDifficulty | null;
   x: number;
   y: number;
   alive: boolean;
@@ -123,6 +126,7 @@ export interface PlayerRanking {
   player_id: number;
   name: string;
   is_bot: boolean;
+  bot_difficulty?: BotDifficulty | null;
   alive: boolean;
   death_turn: number | null;
   death_cause: string | null;

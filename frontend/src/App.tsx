@@ -483,7 +483,16 @@ export const App: React.FC = () => {
               beatClock.unlockAudio();
               wsClientRef.current?.send({ type: "SET_READY", ready });
             }}
-            onAddBot={() => wsClientRef.current?.send({ type: "ADD_BOT" })}
+            onAddBot={(difficulty) =>
+              wsClientRef.current?.send({ type: "ADD_BOT", difficulty })
+            }
+            onSetBotDifficulty={(slotId, difficulty) =>
+              wsClientRef.current?.send({
+                type: "SET_BOT_DIFFICULTY",
+                slot_id: slotId,
+                difficulty,
+              })
+            }
             onRemoveBot={(slotId) => wsClientRef.current?.send({ type: "REMOVE_BOT", slot_id: slotId })}
             onUpdateConfig={(bpm, cutoffMs) =>
               wsClientRef.current?.send({ type: "UPDATE_CONFIG", bpm, cutoff_ms: cutoffMs })
@@ -534,6 +543,11 @@ export const App: React.FC = () => {
                     <div>
                       <strong>
                         {p.name} {p.id === initConfig.player_id ? "(YOU)" : ""}
+                        {p.is_bot && p.bot_difficulty && (
+                          <span className={`diff-badge diff-${p.bot_difficulty}`}>
+                            {p.bot_difficulty.toUpperCase()}
+                          </span>
+                        )}
                       </strong>
                       <div className="room-meta">
                         {p.alive ? `(${p.x}, ${p.y})` : "Eliminated"}

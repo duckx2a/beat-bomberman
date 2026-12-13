@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from typing import Optional
 
 from app.network import RoomManager
+from app.players import VALID_DIFFICULTIES, is_native_cpp_available
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -18,6 +19,11 @@ class CreateRoomRequest(BaseModel):
 
 class AddBotRequest(BaseModel):
     name: Optional[str] = Field(default=None, max_length=24)
+    difficulty: str = Field(default="normal", max_length=16)
+
+
+class UpdateBotDifficultyRequest(BaseModel):
+    difficulty: str = Field(max_length=16)
 
 
 def create_app() -> FastAPI:
@@ -42,6 +48,13 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/api/ai/status")
+    async def ai_status() -> dict[str, object]:
+        return {
+            "cpp_ai_enabled": is_native_cpp_available(),
+            "difficulties": list(VALID_DIFFICULTIES),
+        }
 
     @app.get("/api/rooms")
     async def list_rooms() -> dict[str, list[dict]]:
@@ -69,9 +82,33 @@ def create_app() -> FastAPI:
         room = room_manager.get_room(room_id)
         if room is None:
             raise HTTPException(status_code=404, detail="Room not found")
-        bot = room.add_bot(req.name if req else None)
+        try:
+            bot = room.add_bot(
+                name=req.name if req else None,
+                difficulty=req.difficulty if req else "normal",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         if bot is None:
             raise HTTPException(status_code=400, detail="Cannot add bot (room full or already playing)")
+        await room.broadcast_room_state()
+        return room.to_room_state_packet()
+
+    @app.patch("/api/rooms/{room_id}/bots/{slot_id}")
+    async def update_bot_difficulty(
+        room_id: str,
+        slot_id: str,
+        req: UpdateBotDifficultyRequest,
+    ) -> dict:
+        room = room_manager.get_room(room_id)
+        if room is None:
+            raise HTTPException(status_code=404, detail="Room not found")
+        try:
+            updated = room.set_bot_difficulty(slot_id, req.difficulty)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if not updated:
+            raise HTTPException(status_code=404, detail="Bot not found or room already playing")
         await room.broadcast_room_state()
         return room.to_room_state_packet()
 

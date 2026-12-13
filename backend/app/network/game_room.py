@@ -7,7 +7,13 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from app.engine import ActionCmd, GameEngine
-from app.players import CppBotClient, IPlayer, WebSocketHumanPlayer
+from app.players import (
+    BotDifficulty,
+    CppBotClient,
+    IPlayer,
+    WebSocketHumanPlayer,
+    normalize_difficulty,
+)
 from fastapi import WebSocket
 
 from .room_state import FinishedState, IRoomState, PlayingState, WaitingState
@@ -23,6 +29,7 @@ class RoomParticipant:
     name: str
     is_bot: bool
     ready: bool = False
+    bot_difficulty: Optional[str] = None
     websocket: Optional[WebSocket] = None
     player_id: Optional[int] = None
 
@@ -32,6 +39,7 @@ class RoomParticipant:
             "name": self.name,
             "is_bot": self.is_bot,
             "ready": self.ready,
+            "bot_difficulty": self.bot_difficulty,
             "player_id": self.player_id,
         }
 
@@ -88,11 +96,16 @@ class GameRoom:
         self.participants.append(participant)
         return participant
 
-    def add_bot(self, name: Optional[str] = None) -> Optional[RoomParticipant]:
+    def add_bot(
+        self,
+        name: Optional[str] = None,
+        difficulty: Optional[str | BotDifficulty] = None,
+    ) -> Optional[RoomParticipant]:
         if not isinstance(self.state, WaitingState):
             return None
         if len(self.participants) >= self.max_players:
             return None
+        resolved_diff = normalize_difficulty(difficulty)
         bot_index = sum(1 for p in self.participants if p.is_bot) + 1
         clean_name = (name or "").strip()[:24] or f"BeatBot-{bot_index}"
         bot = RoomParticipant(
@@ -100,10 +113,25 @@ class GameRoom:
             name=clean_name,
             is_bot=True,
             ready=True,
+            bot_difficulty=resolved_diff.value,
             websocket=None,
         )
         self.participants.append(bot)
         return bot
+
+    def set_bot_difficulty(
+        self,
+        slot_id: str,
+        difficulty: str | BotDifficulty,
+    ) -> bool:
+        if not isinstance(self.state, WaitingState):
+            return False
+        resolved_diff = normalize_difficulty(difficulty)
+        for p in self.participants:
+            if p.is_bot and p.slot_id == slot_id:
+                p.bot_difficulty = resolved_diff.value
+                return True
+        return False
 
     def remove_bot(self, slot_id: Optional[str] = None) -> bool:
         if not isinstance(self.state, WaitingState):
@@ -201,13 +229,23 @@ class GameRoom:
     async def broadcast_room_state(self) -> None:
         await self.broadcast_json(self.to_room_state_packet())
 
+    def _close_players(self) -> None:
+        for player in self.players:
+            if isinstance(player, CppBotClient):
+                player.close()
+
     async def start_match(self) -> None:
         if self._beat_task is not None and not self._beat_task.done():
             self._beat_task.cancel()
+        self._close_players()
 
-        player_specs = [(p.name, p.is_bot) for p in self.participants]
+        player_specs = [
+            (p.name, p.is_bot, p.bot_difficulty if p.is_bot else None)
+            for p in self.participants
+        ]
         self.engine = GameEngine.create_match(player_specs)
         init_config = self.engine.build_init_config(bpm=self.bpm, cutoff_ms=self.cutoff_ms)
+        shared_topology = CppBotClient.build_shared_topology(init_config)
 
         self.players = []
         self._human_by_slot.clear()
@@ -216,7 +254,15 @@ class GameRoom:
         for pid, participant in enumerate(self.participants):
             participant.player_id = pid
             if participant.is_bot or participant.websocket is None:
-                self.players.append(CppBotClient(player_id=pid, name=participant.name))
+                self.players.append(
+                    CppBotClient(
+                        player_id=pid,
+                        name=participant.name,
+                        difficulty=participant.bot_difficulty or BotDifficulty.NORMAL,
+                        shared_topology=shared_topology,
+                        seed=uuid.uuid4().int & ((1 << 63) - 1),
+                    )
+                )
             else:
                 human = WebSocketHumanPlayer(
                     player_id=pid,
@@ -250,6 +296,7 @@ class GameRoom:
                 await self._beat_task
             except asyncio.CancelledError:
                 pass
+        self._close_players()
         self.engine = None
         self.players = []
         self._human_by_slot.clear()
@@ -267,6 +314,8 @@ class GameRoom:
                 await self._beat_task
             except asyncio.CancelledError:
                 pass
+        self._close_players()
+        self.players = []
 
     async def run_beat_loop(self) -> None:
         """Authoritative BeatClock loop with Cutoff window and deterministic 5-phase step."""
@@ -289,6 +338,7 @@ class GameRoom:
                         "id": p.id,
                         "name": p.name,
                         "is_bot": p.is_bot,
+                        "bot_difficulty": p.bot_difficulty,
                         "x": p.x,
                         "y": p.y,
                         "alive": p.alive,
@@ -355,6 +405,7 @@ class GameRoom:
 
             rankings = [r.to_dict() for r in engine.get_rankings()]
             self._last_rankings = rankings
+            self._close_players()
             self.set_state(FinishedState())
             await self.broadcast_json(
                 {

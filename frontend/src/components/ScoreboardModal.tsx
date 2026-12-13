@@ -41,7 +41,12 @@ export const ScoreboardModal: React.FC<ScoreboardModalProps> = ({
               <tr key={row.player_id} className={row.player_id === myPlayerId ? "row-me" : ""}>
                 <td>#{row.rank}</td>
                 <td>
-                  {row.name} {row.is_bot ? "(Bot)" : ""}
+                  {row.name}
+                  {row.is_bot && (
+                    <span className={`diff-badge diff-${row.bot_difficulty ?? "normal"}`}>
+                      {(row.bot_difficulty ?? "bot").toUpperCase()}
+                    </span>
+                  )}
                   {row.player_id === myPlayerId ? " ★" : ""}
                 </td>
                 <td>
