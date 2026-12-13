@@ -181,12 +181,14 @@ struct StrategicContext {
         // Reverse distance transform of cell objective values
         std::fill_n(field.begin(), C, -1e6);
         std::priority_queue<std::pair<double, int>> goals;
-        const double center_weight = (ctx.turn > topo.first_shrink_turn - 45) ? 0.41 : 0.26;
+        const int center_rush_lead = std::min(45, std::max(12, topo.first_shrink_turn / 3));
+        const int collapse_warn = std::min(30, std::max(14, topo.shrink_interval * 3 / 2));
+        const double center_weight = (ctx.turn > topo.first_shrink_turn - center_rush_lead) ? 0.41 : 0.26;
         for (int c = 0; c < C; ++c) {
             if (ctx.tile[c] != 0) continue;
             const int remain = topo.collapse_turn[c] - ctx.turn;
             double v = -center_weight * center_cost[c] + 0.32 * std::min(3, degree[c]);
-            if (remain < 30) v -= static_cast<double>(30 - remain);
+            if (remain < collapse_warn) v -= static_cast<double>(collapse_warn - remain);
             if (remain < dist_me[c] + 10) v -= 20.0;
             v += 1.65 * box_value[c];
             if (ctx.alive_count == 2 && enemy_dist[c] < INF) {
