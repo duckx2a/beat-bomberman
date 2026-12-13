@@ -82,11 +82,16 @@ class WaitingState(IRoomState):
             room.remove_bot(payload.get("slot_id"))
             await room.broadcast_room_state()
         elif msg_type == "UPDATE_CONFIG":
-            room.update_config(
-                bpm=payload.get("bpm"),
-                cutoff_ms=payload.get("cutoff_ms"),
-                max_players=payload.get("max_players"),
-            )
+            try:
+                room.update_config(
+                    bpm=payload.get("bpm"),
+                    cutoff_ms=payload.get("cutoff_ms"),
+                    max_players=payload.get("max_players"),
+                    map_preset=payload.get("map_preset"),
+                )
+            except ValueError as exc:
+                await room.send_to_participant(participant, {"type": "ERROR", "message": str(exc)})
+                return
             await room.broadcast_room_state()
         elif msg_type == "START_GAME":
             ok, reason = room.can_start()

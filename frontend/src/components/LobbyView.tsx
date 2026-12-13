@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CreateRoomPayload } from "../services/WebSocketClient";
-import { RoomSummary } from "../types/protocol";
+import { MapPreset, RoomSummary } from "../types/protocol";
 
 interface LobbyViewProps {
   playerName: string;
@@ -19,6 +19,12 @@ const BPM_PRESETS: Array<{ bpm: 50 | 70 | 100; label: string; desc: string; cuto
   { bpm: 100, label: "100 BPM", desc: "高速街機", cutoff: 150 },
 ];
 
+const MAP_PRESETS: Array<{ id: MapPreset; label: string; desc: string }> = [
+  { id: "classic", label: "Classic", desc: "經典柱陣" },
+  { id: "labyrinth", label: "Labyrinth", desc: "迷宮死巷" },
+  { id: "fortress", label: "Fortress", desc: "堡壘窄口" },
+];
+
 export const LobbyView: React.FC<LobbyViewProps> = ({
   playerName,
   onPlayerNameChange,
@@ -35,6 +41,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [cutoffMs, setCutoffMs] = useState(120);
   const [cutoffTouched, setCutoffTouched] = useState(false);
   const [maxPlayers, setMaxPlayers] = useState(4);
+  const [mapPreset, setMapPreset] = useState<MapPreset>("labyrinth");
 
   const hasCustom = customBpmInput.trim() !== "";
   const parsedCustom = Number(customBpmInput);
@@ -58,6 +65,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       bpm: effectiveBpm,
       cutoff_ms: Math.max(40, Math.min(350, cutoffMs || 120)),
       max_players: maxPlayers,
+      map_preset: mapPreset,
     });
   };
 
@@ -153,6 +161,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </label>
           </div>
 
+          <div className="field">
+            <span>地圖類型（Map Type）</span>
+            <div className="preset-group">
+              {MAP_PRESETS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`preset-btn ${mapPreset === m.id ? "active" : ""}`}
+                  onClick={() => setMapPreset(m.id)}
+                >
+                  <strong>{m.label}</strong>
+                  <span>{m.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="tempo-summary">
             目前生效：<strong>{effectiveBpm} BPM</strong>（每拍{" "}
             {Math.round(60000 / effectiveBpm)} ms，可輸入窗口{" "}
@@ -190,8 +215,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       {room.name} <span className="room-code">#{room.room_id}</span>
                     </div>
                     <div className="room-meta">
-                      {room.player_count}/{room.max_players} players · {room.bpm} BPM · Cutoff{" "}
-                      {room.cutoff_ms}ms · <strong className={`phase-${room.phase}`}>{room.phase}</strong>
+                      {room.player_count}/{room.max_players} players · {room.bpm} BPM ·{" "}
+                      {(room.map_preset ?? "classic").toUpperCase()} ·{" "}
+                      <strong className={`phase-${room.phase}`}>{room.phase}</strong>
                     </div>
                   </div>
                   <button

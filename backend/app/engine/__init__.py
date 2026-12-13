@@ -1,6 +1,15 @@
 from .board import Board
 from .game_engine import GameEngine
-from .map_generator import IMapGenerator, StandardMapGenerator
+from .map_generator import (
+    VALID_MAP_PRESETS,
+    FortressMapGenerator,
+    IMapGenerator,
+    LabyrinthMapGenerator,
+    MapPreset,
+    StandardMapGenerator,
+    create_map_generator,
+    normalize_map_preset,
+)
 from .models import (
     BOMB_CAPACITY,
     BOMB_FUSE,
@@ -39,12 +48,15 @@ __all__ = [
     "FLAME_DURATION",
     "FireAndEliminationPhase",
     "FlameRecord",
+    "FortressMapGenerator",
     "GameEngine",
     "GameState",
     "IMapGenerator",
     "IPhaseProcessor",
     "InitConfig",
+    "LabyrinthMapGenerator",
     "MapParams",
+    "MapPreset",
     "Move",
     "MovementResolutionPhase",
     "PlayerRanking",
@@ -52,6 +64,9 @@ __all__ = [
     "ShrinkAndCleanupPhase",
     "StandardMapGenerator",
     "Tile",
+    "VALID_MAP_PRESETS",
     "apply_final_scores",
     "calculate_rankings_and_scores",
+    "create_map_generator",
+    "normalize_map_preset",
 ]

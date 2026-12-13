@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { BotDifficulty, RoomStatePacket } from "../types/protocol";
+import { BotDifficulty, MapPreset, RoomStatePacket } from "../types/protocol";
 
 interface RoomWaitingViewProps {
   roomState: RoomStatePacket;
@@ -9,12 +9,18 @@ interface RoomWaitingViewProps {
   onAddBot: (difficulty: BotDifficulty) => void;
   onSetBotDifficulty: (slotId: string, difficulty: BotDifficulty) => void;
   onRemoveBot: (slotId: string) => void;
-  onUpdateConfig: (bpm: number, cutoffMs: number) => void;
+  onUpdateConfig: (patch: { bpm?: number; cutoff_ms?: number; map_preset?: MapPreset }) => void;
   onStartGame: () => void;
   onLeaveRoom: () => void;
 }
 
 const QUICK_BPMS = [50, 70, 100] as const;
+
+const MAP_PRESET_OPTIONS: ReadonlyArray<{ value: MapPreset; label: string }> = [
+  { value: "classic", label: "Classic · 經典" },
+  { value: "labyrinth", label: "Labyrinth · 迷宮死巷" },
+  { value: "fortress", label: "Fortress · 堡壘窄口" },
+];
 
 const DIFFICULTY_OPTIONS: ReadonlyArray<{
   value: BotDifficulty;
@@ -55,7 +61,7 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
     const val = Number(customBpm);
     if (!Number.isFinite(val) || customBpm.trim() === "") return;
     const clamped = Math.max(30, Math.min(240, Math.round(val)));
-    onUpdateConfig(clamped, roomState.cutoff_ms);
+    onUpdateConfig({ bpm: clamped, cutoff_ms: roomState.cutoff_ms });
     setCustomBpm("");
   };
 
@@ -68,7 +74,8 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
           </h2>
           <p className="room-meta">
             {roomState.bpm} BPM ({Math.round(60000 / roomState.bpm)} ms/beat) · Cutoff{" "}
-            {roomState.cutoff_ms} ms · Capacity {roomState.participants.length}/{roomState.max_players}
+            {roomState.cutoff_ms} ms · Map {(roomState.map_preset ?? "classic").toUpperCase()} ·{" "}
+            Capacity {roomState.participants.length}/{roomState.max_players}
           </p>
         </div>
         <button type="button" className="btn btn-ghost" onClick={onLeaveRoom}>
@@ -86,7 +93,7 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
               key={bpm}
               type="button"
               className={`btn btn-sm ${roomState.bpm === bpm ? "btn-primary" : "btn-secondary"}`}
-              onClick={() => onUpdateConfig(bpm, bpm >= 100 ? 150 : 120)}
+              onClick={() => onUpdateConfig({ bpm, cutoff_ms: bpm >= 100 ? 150 : 120 })}
             >
               {bpm} BPM
             </button>
@@ -105,6 +112,22 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
             套用
           </button>
         </form>
+      </div>
+
+      <div className="room-tempo-bar">
+        <span className="hud-label">地圖類型：</span>
+        <div className="tempo-quick-btns">
+          {MAP_PRESET_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={`btn btn-sm ${(roomState.map_preset ?? "classic") === opt.value ? "btn-primary" : "btn-secondary"}`}
+              onClick={() => onUpdateConfig({ map_preset: opt.value })}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="participants-grid">

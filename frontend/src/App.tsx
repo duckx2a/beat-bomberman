@@ -494,8 +494,8 @@ export const App: React.FC = () => {
               })
             }
             onRemoveBot={(slotId) => wsClientRef.current?.send({ type: "REMOVE_BOT", slot_id: slotId })}
-            onUpdateConfig={(bpm, cutoffMs) =>
-              wsClientRef.current?.send({ type: "UPDATE_CONFIG", bpm, cutoff_ms: cutoffMs })
+            onUpdateConfig={(patch) =>
+              wsClientRef.current?.send({ type: "UPDATE_CONFIG", ...patch })
             }
             onStartGame={() => {
               beatClock.unlockAudio();

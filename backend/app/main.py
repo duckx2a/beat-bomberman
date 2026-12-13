@@ -15,6 +15,7 @@ class CreateRoomRequest(BaseModel):
     bpm: int = Field(default=70, ge=30, le=1200)
     cutoff_ms: int = Field(default=120, ge=20, le=400)
     max_players: int = Field(default=4, ge=2, le=10)
+    map_preset: str = Field(default="classic", max_length=16)
 
 
 class AddBotRequest(BaseModel):
@@ -62,12 +63,16 @@ def create_app() -> FastAPI:
 
     @app.post("/api/rooms")
     async def create_room(req: CreateRoomRequest) -> dict:
-        room = room_manager.create_room(
-            name=req.name,
-            bpm=req.bpm,
-            cutoff_ms=req.cutoff_ms,
-            max_players=req.max_players,
-        )
+        try:
+            room = room_manager.create_room(
+                name=req.name,
+                bpm=req.bpm,
+                cutoff_ms=req.cutoff_ms,
+                max_players=req.max_players,
+                map_preset=req.map_preset,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return room.to_room_state_packet()
 
     @app.get("/api/rooms/{room_id}")

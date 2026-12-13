@@ -1,5 +1,6 @@
 export type MoveDir = "U" | "D" | "L" | "R" | "S";
 export type BotDifficulty = "easy" | "normal" | "hard" | "master";
+export type MapPreset = "classic" | "labyrinth" | "fortress";
 
 export interface ValidActions {
   U: boolean;
@@ -34,6 +35,7 @@ export interface RoomSummary {
   bpm: number;
   cutoff_ms: number;
   max_players: number;
+  map_preset?: MapPreset;
   player_count: number;
   human_count: number;
 }
@@ -46,6 +48,7 @@ export interface RoomStatePacket {
   bpm: number;
   cutoff_ms: number;
   max_players: number;
+  map_preset?: MapPreset;
   participants: RoomParticipant[];
 }
 
