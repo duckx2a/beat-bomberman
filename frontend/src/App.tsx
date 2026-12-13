@@ -5,6 +5,12 @@ import { LobbyView } from "./components/LobbyView";
 import { RoomWaitingView } from "./components/RoomWaitingView";
 import { ScoreboardModal } from "./components/ScoreboardModal";
 import { BeatClock } from "./services/BeatClock";
+import {
+  OPPOSITE_DIR,
+  canAcceptMoveClick,
+  resolveBufferedMoveInput,
+  resolveMoveInput,
+} from "./services/inputLogic";
 import { createRoom, CreateRoomPayload, fetchRooms, GameWebSocketClient } from "./services/WebSocketClient";
 import {
   BeatStatePacket,
@@ -299,24 +305,28 @@ export const App: React.FC = () => {
   }, [beatClock, clearFightTimer, refreshRooms, updateIntent, updateNextBuffer]);
 
   const tryQueueMove = useCallback(
-    (dir: MoveDir, allowPreBuffer = true) => {
+    (dir: MoveDir, allowPreBuffer = true): { cancelledToStay: boolean } => {
       const state = beatStateRef.current;
       const cfg = initConfigRef.current;
-      if (!state || !cfg) return;
+      if (!state || !cfg) return { cancelledToStay: false };
       const me = state.players.find((p) => p.id === cfg.player_id);
-      if (!me || !me.alive) return;
+      if (!me || !me.alive) return { cancelledToStay: false };
       beatClock.unlockAudio();
 
       const inCountdown = countdownRef.current !== null && countdownRef.current > 0;
       if (inCountdown || intentRef.current.locked) {
         if (allowPreBuffer) {
-          updateNextBuffer({ ...nextBufferRef.current, move: dir });
+          const bufferedRes = resolveBufferedMoveInput(nextBufferRef.current.move, dir);
+          updateNextBuffer({ ...nextBufferRef.current, move: bufferedRes.move });
+          return { cancelledToStay: bufferedRes.cancelledToStay };
         }
-        return;
+        return { cancelledToStay: false };
       }
 
-      if (dir !== "S" && !state.valid_actions[dir]) return;
-      const nextIntent: QueuedIntent = { ...intentRef.current, move: dir };
+      const resolved = resolveMoveInput(intentRef.current.move, dir, state.valid_actions);
+      if (!resolved.accepted) return { cancelledToStay: false };
+
+      const nextIntent: QueuedIntent = { ...intentRef.current, move: resolved.move };
       updateIntent(nextIntent);
       wsClientRef.current?.send({
         type: "ACTION_CMD",
@@ -325,6 +335,7 @@ export const App: React.FC = () => {
         bomb: nextIntent.bomb,
         locked: false,
       });
+      return { cancelledToStay: resolved.cancelledToStay };
     },
     [beatClock, updateIntent, updateNextBuffer]
   );
@@ -369,12 +380,18 @@ export const App: React.FC = () => {
       if (!mapped) return;
       e.preventDefault();
       if (mapped === "STAY") {
+        heldDirsRef.current = [];
         tryQueueMove("S");
       } else if (mapped === "BOMB") {
         tryToggleBomb();
       } else {
-        heldDirsRef.current = [...heldDirsRef.current.filter((d) => d !== mapped), mapped];
-        tryQueueMove(mapped);
+        const { cancelledToStay } = tryQueueMove(mapped);
+        if (cancelledToStay) {
+          const opp = OPPOSITE_DIR[mapped as Exclude<MoveDir, "S">];
+          heldDirsRef.current = heldDirsRef.current.filter((d) => d !== mapped && d !== opp);
+        } else {
+          heldDirsRef.current = [...heldDirsRef.current.filter((d) => d !== mapped), mapped];
+        }
       }
     };
 
@@ -563,6 +580,8 @@ export const App: React.FC = () => {
                 <p className="room-meta">
                   <strong>WASD / Arrows</strong>: Move (Hold to keep walking)
                   <br />
+                  <strong>Opposite Key</strong>: Pull Ghost back to Stay (even against walls)
+                  <br />
                   <strong>Space / Enter</strong>: Toggle Plant Bomb
                   <br />
                   <strong>Q / .</strong>: Stay in Place
@@ -574,7 +593,10 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={controlsDisabled || !beatState.valid_actions.U}
+                    disabled={
+                      controlsDisabled ||
+                      !canAcceptMoveClick(queuedIntent.move, "U", beatState.valid_actions)
+                    }
                     onClick={() => tryQueueMove("U", false)}
                   >
                     ▲
@@ -583,7 +605,10 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={controlsDisabled || !beatState.valid_actions.L}
+                    disabled={
+                      controlsDisabled ||
+                      !canAcceptMoveClick(queuedIntent.move, "L", beatState.valid_actions)
+                    }
                     onClick={() => tryQueueMove("L", false)}
                   >
                     ◀
@@ -599,7 +624,10 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={controlsDisabled || !beatState.valid_actions.R}
+                    disabled={
+                      controlsDisabled ||
+                      !canAcceptMoveClick(queuedIntent.move, "R", beatState.valid_actions)
+                    }
                     onClick={() => tryQueueMove("R", false)}
                   >
                     ▶
@@ -608,7 +636,10 @@ export const App: React.FC = () => {
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={controlsDisabled || !beatState.valid_actions.D}
+                    disabled={
+                      controlsDisabled ||
+                      !canAcceptMoveClick(queuedIntent.move, "D", beatState.valid_actions)
+                    }
                     onClick={() => tryQueueMove("D", false)}
                   >
                     ▼
