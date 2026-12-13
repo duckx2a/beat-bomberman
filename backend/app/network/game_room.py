@@ -12,6 +12,8 @@ from fastapi import WebSocket
 
 from .room_state import FinishedState, IRoomState, PlayingState, WaitingState
 
+WS_SEND_TIMEOUT_S = 0.5
+
 
 @dataclass
 class RoomParticipant:
@@ -174,18 +176,27 @@ class GameRoom:
             "participants": [p.to_dict() for p in self.participants],
         }
 
-    async def send_to_participant(self, participant: RoomParticipant, payload: dict[str, Any]) -> None:
+    async def send_to_participant(
+        self,
+        participant: RoomParticipant,
+        payload: dict[str, Any],
+        timeout_s: float = WS_SEND_TIMEOUT_S,
+    ) -> None:
         if participant.websocket is None:
             return
         try:
-            await participant.websocket.send_json(payload)
+            await asyncio.wait_for(participant.websocket.send_json(payload), timeout=timeout_s)
         except Exception:
             pass
 
     async def broadcast_json(self, payload: dict[str, Any]) -> None:
-        for p in list(self.participants):
-            if p.websocket is not None:
-                await self.send_to_participant(p, payload)
+        await asyncio.gather(
+            *(
+                self.send_to_participant(p, payload)
+                for p in list(self.participants)
+                if p.websocket is not None
+            )
+        )
 
     async def broadcast_room_state(self) -> None:
         await self.broadcast_json(self.to_room_state_packet())
@@ -334,9 +345,13 @@ class GameRoom:
             # Broadcast final state snapshot before GAME_OVER so UI renders final blast/positions
             final_ts = int(time.time() * 1000)
             final_packets = engine.serialize_all_beat_states(timestamp_ms=final_ts)
-            for human in self._human_by_slot.values():
-                if human.connected:
-                    await human.send_json(final_packets[human.player_id])
+            await asyncio.gather(
+                *(
+                    human.send_json(final_packets[human.player_id])
+                    for human in self._human_by_slot.values()
+                    if human.connected
+                )
+            )
 
             rankings = [r.to_dict() for r in engine.get_rankings()]
             self._last_rankings = rankings

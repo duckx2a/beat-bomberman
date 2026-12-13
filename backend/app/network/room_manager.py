@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from typing import Optional
 
@@ -60,6 +61,5 @@ class RoomManager:
         return True
 
     async def shutdown_all(self) -> None:
-        for room in list(self._rooms.values()):
-            await room.shutdown()
+        await asyncio.gather(*(room.shutdown() for room in list(self._rooms.values())))
         self._rooms.clear()

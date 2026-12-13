@@ -11,6 +11,8 @@ from .base import IPlayer
 if TYPE_CHECKING:
     from app.engine import GameEngine
 
+WS_SEND_TIMEOUT_S = 0.5
+
 
 class WebSocketHumanPlayer(IPlayer):
     """Player proxy bridging a live WebSocket client into the authoritative beat loop."""
@@ -33,12 +35,12 @@ class WebSocketHumanPlayer(IPlayer):
         self._buffered_cmd = ActionCmd(move=Move.STAY, bomb=0, turn=self._current_turn, disconnected=True)
         self._locked_event.set()
 
-    async def send_json(self, payload: dict[str, Any]) -> bool:
-        """Send JSON packet safely; marks player disconnected on socket failure."""
+    async def send_json(self, payload: dict[str, Any], timeout_s: float = WS_SEND_TIMEOUT_S) -> bool:
+        """Send JSON packet safely; marks player disconnected on socket failure or timeout."""
         if not self.connected:
             return False
         try:
-            await self.websocket.send_json(payload)
+            await asyncio.wait_for(self.websocket.send_json(payload), timeout=timeout_s)
             return True
         except Exception:
             self.mark_disconnected()
