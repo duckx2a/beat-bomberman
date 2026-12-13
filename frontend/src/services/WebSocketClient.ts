@@ -1,4 +1,4 @@
-import { MapPreset, RoomStatePacket, RoomSummary, ServerPacket } from "../types/protocol";
+import { MapPreset, RoomStatePacket, RoomSummary, ServerPacket, ShrinkPace } from "../types/protocol";
 
 export interface CreateRoomPayload {
   name: string;
@@ -6,6 +6,7 @@ export interface CreateRoomPayload {
   cutoff_ms: number;
   max_players: number;
   map_preset?: MapPreset;
+  shrink_pace?: ShrinkPace;
 }
 
 export async function fetchRooms(): Promise<RoomSummary[]> {

@@ -40,6 +40,32 @@ BOMB_FUSE = 4
 FLAME_DURATION = 2  # Lethal on explosion turn t and t + 1
 
 
+class ShrinkPace(StrEnum):
+    """Configurable shrink-ring pacing presets."""
+
+    FAST = "fast"
+    STANDARD = "standard"
+    ARENA = "arena"
+
+
+VALID_SHRINK_PACES: tuple[str, ...] = tuple(p.value for p in ShrinkPace)
+
+
+def normalize_shrink_pace(value: Optional[str | ShrinkPace]) -> ShrinkPace:
+    """Validate and normalize a shrink pace preset (defaults to FAST when None)."""
+    if value is None:
+        return ShrinkPace.FAST
+    if isinstance(value, ShrinkPace):
+        return value
+    cleaned = str(value).strip().lower()
+    try:
+        return ShrinkPace(cleaned)
+    except ValueError as exc:
+        raise ValueError(
+            f"Invalid shrink_pace {value!r}; expected one of {', '.join(VALID_SHRINK_PACES)}"
+        ) from exc
+
+
 class Move(StrEnum):
     """Player movement directions matching spec Section 3.1."""
 
@@ -84,30 +110,34 @@ class MapParams:
     flame_duration: int = FLAME_DURATION
 
     @classmethod
-    def for_player_count(cls, p: int) -> MapParams:
-        """Compute board size and turn parameters according to Section 3.2."""
+    def for_player_count(
+        cls,
+        p: int,
+        shrink_pace: str | ShrinkPace = ShrinkPace.ARENA,
+    ) -> MapParams:
+        """Compute board size and turn parameters according to Section 3.2 and shrink pace."""
         if p < 2:
             raise ValueError(f"player_count must be >= 2, got {p}")
         if p == 2:
-            return cls(
-                player_count=2,
-                board_size=13,
-                max_turns=300,
-                first_shrink_turn=150,
-                shrink_interval=20,
-            )
-        if p == 4:
-            return cls(
-                player_count=4,
-                board_size=17,
-                max_turns=450,
-                first_shrink_turn=250,
-                shrink_interval=25,
-            )
-        board_size = 2 * math.ceil(math.sqrt(14 * p)) + 1
-        first_shrink_turn = 150 + 25 * (p - 2)
-        shrink_interval = 20 if p == 3 else 25
-        max_turns = first_shrink_turn + shrink_interval * (board_size // 2) + 25
+            board_size, max_turns, first_shrink_turn, shrink_interval = 13, 300, 150, 20
+        elif p == 4:
+            board_size, max_turns, first_shrink_turn, shrink_interval = 17, 450, 250, 25
+        else:
+            board_size = 2 * math.ceil(math.sqrt(14 * p)) + 1
+            first_shrink_turn = 150 + 25 * (p - 2)
+            shrink_interval = 20 if p == 3 else 25
+            max_turns = first_shrink_turn + shrink_interval * (board_size // 2) + 25
+
+        pace = normalize_shrink_pace(shrink_pace)
+        if pace is ShrinkPace.FAST:
+            first_shrink_turn = max(35, round(first_shrink_turn * 0.30))
+            shrink_interval = max(8, round(shrink_interval * 0.50))
+            max_turns = first_shrink_turn + shrink_interval * (board_size // 2) + 25
+        elif pace is ShrinkPace.STANDARD:
+            first_shrink_turn = max(60, round(first_shrink_turn * 0.55))
+            shrink_interval = max(12, round(shrink_interval * 0.70))
+            max_turns = first_shrink_turn + shrink_interval * (board_size // 2) + 25
+
         return cls(
             player_count=p,
             board_size=board_size,

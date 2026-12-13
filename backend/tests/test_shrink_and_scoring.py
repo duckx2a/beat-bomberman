@@ -1,7 +1,20 @@
 from __future__ import annotations
 
 import pytest
-from app.engine import ActionCmd, Board, Bomb, FlameRecord, GameEngine, GameState, MapParams, PlayerState
+from app.engine import (
+    ActionCmd,
+    Board,
+    Bomb,
+    FlameRecord,
+    GameEngine,
+    GameState,
+    MapParams,
+    PlayerState,
+    ShrinkPace,
+)
+from app.main import create_app
+from app.players import CppBotClient
+from fastapi.testclient import TestClient
 
 
 def _open_engine(
@@ -133,3 +146,62 @@ def test_tied_survival_score_and_total_score_formula() -> None:
     assert rankings[2].kill_share == pytest.approx(2.0)
     assert rankings[2].total_score == pytest.approx(3.5)
     assert rankings[3].rank == 1 and rankings[3].total_score == pytest.approx(2.5)
+
+
+def test_shrink_pace_presets_scale_timings_and_sync_with_cpp_topology() -> None:
+    fast2 = MapParams.for_player_count(2, ShrinkPace.FAST)
+    std2 = MapParams.for_player_count(2, ShrinkPace.STANDARD)
+    arena2 = MapParams.for_player_count(2, ShrinkPace.ARENA)
+
+    assert arena2.first_shrink_turn == 150 and arena2.shrink_interval == 20
+    assert fast2.first_shrink_turn == 45 and fast2.shrink_interval == 10
+    assert std2.first_shrink_turn == 82 and std2.shrink_interval == 14
+    assert fast2.first_shrink_turn < std2.first_shrink_turn < arena2.first_shrink_turn
+    assert fast2.shrink_interval < std2.shrink_interval < arena2.shrink_interval
+
+    engine = GameEngine.create_match([("A", True), ("B", True)], seed=5, shrink_pace=ShrinkPace.FAST)
+    topo = CppBotClient.build_shared_topology(engine.build_init_config(bpm=70, cutoff_ms=120))
+    if topo is not None:
+        # Outer inner ring (1, 1) collapses right at turn 45, not 44
+        assert topo.is_shrink_wall(1, 1, 44) is False
+        assert topo.is_shrink_wall(1, 1, 45) is True
+        # Layer 2 (2, 2) is static pillar, check (2, 3) -> edge_dist=2 -> collapses at 45 + 10 = 55
+        assert topo.is_shrink_wall(2, 3, 54) is False
+        assert topo.is_shrink_wall(2, 3, 55) is True
+
+
+def test_room_shrink_pace_rest_ws_and_init_packet() -> None:
+    app = create_app()
+    with TestClient(app) as client:
+        res = client.post("/api/rooms", json={"name": "Fast Shrink", "bpm": 900, "cutoff_ms": 20, "shrink_pace": "fast"})
+        assert res.status_code == 200
+        room = res.json()
+        assert room["shrink_pace"] == "fast"
+        room_id = room["room_id"]
+
+        bad = client.post("/api/rooms", json={"name": "Bad Pace", "shrink_pace": "turbo"})
+        assert bad.status_code == 422
+
+        with client.websocket_connect(f"/ws/{room_id}?name=Alice") as ws:
+            assert ws.receive_json()["type"] == "WELCOME"
+            assert ws.receive_json()["shrink_pace"] == "fast"
+
+            ws.send_json({"type": "UPDATE_CONFIG", "shrink_pace": "standard"})
+            updated = ws.receive_json()
+            assert updated["shrink_pace"] == "standard"
+
+            ws.send_json({"type": "ADD_BOT", "difficulty": "easy"})
+            ws.receive_json()
+            ws.send_json({"type": "SET_READY", "ready": True})
+            ws.receive_json()
+            ws.send_json({"type": "START_GAME"})
+
+            init_msg = None
+            for _ in range(10):
+                msg = ws.receive_json()
+                if msg["type"] == "INIT":
+                    init_msg = msg
+                    break
+            assert init_msg is not None
+            assert init_msg["first_shrink_turn"] == 82
+            assert init_msg["shrink_interval"] == 14

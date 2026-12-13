@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { CreateRoomPayload } from "../services/WebSocketClient";
-import { MapPreset, RoomSummary } from "../types/protocol";
+import { MapPreset, RoomSummary, ShrinkPace } from "../types/protocol";
 
 interface LobbyViewProps {
   playerName: string;
@@ -25,6 +25,18 @@ const MAP_PRESETS: Array<{ id: MapPreset; label: string; desc: string }> = [
   { id: "fortress", label: "Fortress", desc: "堡壘窄口" },
 ];
 
+const SHRINK_PACES: Array<{ id: ShrinkPace; label: string; desc: string }> = [
+  { id: "fast", label: "Fast", desc: "快節奏 (T45起)" },
+  { id: "standard", label: "Standard", desc: "中速 (T82起)" },
+  { id: "arena", label: "Endurance", desc: "持久戰 (T150起)" },
+];
+
+const SHRINK_PACE_BADGE: Record<ShrinkPace, string> = {
+  fast: "FAST",
+  standard: "STANDARD",
+  arena: "ENDURANCE",
+};
+
 export const LobbyView: React.FC<LobbyViewProps> = ({
   playerName,
   onPlayerNameChange,
@@ -42,6 +54,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [cutoffTouched, setCutoffTouched] = useState(false);
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [mapPreset, setMapPreset] = useState<MapPreset>("labyrinth");
+  const [shrinkPace, setShrinkPace] = useState<ShrinkPace>("fast");
 
   const hasCustom = customBpmInput.trim() !== "";
   const parsedCustom = Number(customBpmInput);
@@ -66,6 +79,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       cutoff_ms: Math.max(40, Math.min(350, cutoffMs || 120)),
       max_players: maxPlayers,
       map_preset: mapPreset,
+      shrink_pace: shrinkPace,
     });
   };
 
@@ -178,6 +192,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </div>
           </div>
 
+          <div className="field">
+            <span>縮圈速度（Shrink Pace）</span>
+            <div className="preset-group">
+              {SHRINK_PACES.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`preset-btn ${shrinkPace === s.id ? "active" : ""}`}
+                  onClick={() => setShrinkPace(s.id)}
+                >
+                  <strong>{s.label}</strong>
+                  <span>{s.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="tempo-summary">
             目前生效：<strong>{effectiveBpm} BPM</strong>（每拍{" "}
             {Math.round(60000 / effectiveBpm)} ms，可輸入窗口{" "}
@@ -216,7 +247,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     </div>
                     <div className="room-meta">
                       {room.player_count}/{room.max_players} players · {room.bpm} BPM ·{" "}
-                      {(room.map_preset ?? "classic").toUpperCase()} ·{" "}
+                      {(room.map_preset ?? "classic").toUpperCase()} · Shrink{" "}
+                      {SHRINK_PACE_BADGE[room.shrink_pace ?? "fast"]} ·{" "}
                       <strong className={`phase-${room.phase}`}>{room.phase}</strong>
                     </div>
                   </div>

@@ -6,7 +6,17 @@ from collections.abc import Sequence
 from typing import Any, Optional
 
 from .map_generator import IMapGenerator, StandardMapGenerator
-from .models import ActionCmd, GameState, InitConfig, MapParams, Move, PlayerRanking, PlayerState, Tile
+from .models import (
+    ActionCmd,
+    GameState,
+    InitConfig,
+    MapParams,
+    Move,
+    PlayerRanking,
+    PlayerState,
+    ShrinkPace,
+    Tile,
+)
 from .phases import (
     BombPlacementPhase,
     ExplosionPhase,
@@ -41,10 +51,11 @@ class GameEngine:
         player_specs: Sequence[tuple[str, bool] | tuple[str, bool, Optional[str]]],
         map_generator: Optional[IMapGenerator] = None,
         seed: Optional[int] = None,
+        shrink_pace: str | ShrinkPace = ShrinkPace.ARENA,
     ) -> GameEngine:
         """Create a new match from a list of (name, is_bot[, bot_difficulty]) tuples."""
         num_players = len(player_specs)
-        params = MapParams.for_player_count(num_players)
+        params = MapParams.for_player_count(num_players, shrink_pace=shrink_pace)
         generator = map_generator or StandardMapGenerator()
         board, spawns = generator.generate(num_players, seed=seed)
 

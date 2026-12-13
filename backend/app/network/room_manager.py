@@ -21,6 +21,7 @@ class RoomManager:
         cutoff_ms: int = 120,
         max_players: int = 4,
         map_preset: str = "classic",
+        shrink_pace: str = "fast",
     ) -> GameRoom:
         room_id = uuid.uuid4().hex[:6].upper()
         while room_id in self._rooms:
@@ -33,6 +34,7 @@ class RoomManager:
             cutoff_ms=cutoff_ms,
             max_players=max_players,
             map_preset=map_preset,
+            shrink_pace=shrink_pace,
         )
         self._rooms[room_id] = room
         return room

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { BotDifficulty, MapPreset, RoomStatePacket } from "../types/protocol";
+import { BotDifficulty, MapPreset, RoomStatePacket, ShrinkPace } from "../types/protocol";
 
 interface RoomWaitingViewProps {
   roomState: RoomStatePacket;
@@ -9,7 +9,12 @@ interface RoomWaitingViewProps {
   onAddBot: (difficulty: BotDifficulty) => void;
   onSetBotDifficulty: (slotId: string, difficulty: BotDifficulty) => void;
   onRemoveBot: (slotId: string) => void;
-  onUpdateConfig: (patch: { bpm?: number; cutoff_ms?: number; map_preset?: MapPreset }) => void;
+  onUpdateConfig: (patch: {
+    bpm?: number;
+    cutoff_ms?: number;
+    map_preset?: MapPreset;
+    shrink_pace?: ShrinkPace;
+  }) => void;
   onStartGame: () => void;
   onLeaveRoom: () => void;
 }
@@ -21,6 +26,18 @@ const MAP_PRESET_OPTIONS: ReadonlyArray<{ value: MapPreset; label: string }> = [
   { value: "labyrinth", label: "Labyrinth · 迷宮死巷" },
   { value: "fortress", label: "Fortress · 堡壘窄口" },
 ];
+
+const SHRINK_PACE_OPTIONS: ReadonlyArray<{ value: ShrinkPace; label: string }> = [
+  { value: "fast", label: "Fast · 快縮圈" },
+  { value: "standard", label: "Standard · 中速" },
+  { value: "arena", label: "Endurance · 持久戰" },
+];
+
+const SHRINK_PACE_BADGE: Record<ShrinkPace, string> = {
+  fast: "FAST",
+  standard: "STANDARD",
+  arena: "ENDURANCE",
+};
 
 const DIFFICULTY_OPTIONS: ReadonlyArray<{
   value: BotDifficulty;
@@ -74,8 +91,9 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
           </h2>
           <p className="room-meta">
             {roomState.bpm} BPM ({Math.round(60000 / roomState.bpm)} ms/beat) · Cutoff{" "}
-            {roomState.cutoff_ms} ms · Map {(roomState.map_preset ?? "classic").toUpperCase()} ·{" "}
-            Capacity {roomState.participants.length}/{roomState.max_players}
+            {roomState.cutoff_ms} ms · Map {(roomState.map_preset ?? "classic").toUpperCase()} ·
+            Shrink {SHRINK_PACE_BADGE[roomState.shrink_pace ?? "fast"]} · Capacity{" "}
+            {roomState.participants.length}/{roomState.max_players}
           </p>
         </div>
         <button type="button" className="btn btn-ghost" onClick={onLeaveRoom}>
@@ -123,6 +141,22 @@ export const RoomWaitingView: React.FC<RoomWaitingViewProps> = ({
               type="button"
               className={`btn btn-sm ${(roomState.map_preset ?? "classic") === opt.value ? "btn-primary" : "btn-secondary"}`}
               onClick={() => onUpdateConfig({ map_preset: opt.value })}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="room-tempo-bar">
+        <span className="hud-label">縮圈節奏：</span>
+        <div className="tempo-quick-btns">
+          {SHRINK_PACE_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={`btn btn-sm ${(roomState.shrink_pace ?? "fast") === opt.value ? "btn-primary" : "btn-secondary"}`}
+              onClick={() => onUpdateConfig({ shrink_pace: opt.value })}
             >
               {opt.label}
             </button>

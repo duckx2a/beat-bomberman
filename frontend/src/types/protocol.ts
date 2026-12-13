@@ -1,6 +1,7 @@
 export type MoveDir = "U" | "D" | "L" | "R" | "S";
 export type BotDifficulty = "easy" | "normal" | "hard" | "master";
 export type MapPreset = "classic" | "labyrinth" | "fortress";
+export type ShrinkPace = "fast" | "standard" | "arena";
 
 export interface ValidActions {
   U: boolean;
@@ -36,6 +37,7 @@ export interface RoomSummary {
   cutoff_ms: number;
   max_players: number;
   map_preset?: MapPreset;
+  shrink_pace?: ShrinkPace;
   player_count: number;
   human_count: number;
 }
@@ -49,6 +51,7 @@ export interface RoomStatePacket {
   cutoff_ms: number;
   max_players: number;
   map_preset?: MapPreset;
+  shrink_pace?: ShrinkPace;
   participants: RoomParticipant[];
 }
 

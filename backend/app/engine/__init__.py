@@ -15,6 +15,7 @@ from .models import (
     BOMB_FUSE,
     BOMB_RANGE,
     FLAME_DURATION,
+    VALID_SHRINK_PACES,
     ActionCmd,
     Bomb,
     FlameRecord,
@@ -24,7 +25,9 @@ from .models import (
     Move,
     PlayerRanking,
     PlayerState,
+    ShrinkPace,
     Tile,
+    normalize_shrink_pace,
 )
 from .phases import (
     BombPlacementPhase,
@@ -62,11 +65,14 @@ __all__ = [
     "PlayerRanking",
     "PlayerState",
     "ShrinkAndCleanupPhase",
+    "ShrinkPace",
     "StandardMapGenerator",
     "Tile",
     "VALID_MAP_PRESETS",
+    "VALID_SHRINK_PACES",
     "apply_final_scores",
     "calculate_rankings_and_scores",
     "create_map_generator",
     "normalize_map_preset",
+    "normalize_shrink_pace",
 ]

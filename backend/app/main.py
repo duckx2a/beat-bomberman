@@ -16,6 +16,7 @@ class CreateRoomRequest(BaseModel):
     cutoff_ms: int = Field(default=120, ge=20, le=400)
     max_players: int = Field(default=4, ge=2, le=10)
     map_preset: str = Field(default="classic", max_length=16)
+    shrink_pace: str = Field(default="fast", max_length=16)
 
 
 class AddBotRequest(BaseModel):
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
                 cutoff_ms=req.cutoff_ms,
                 max_players=req.max_players,
                 map_preset=req.map_preset,
+                shrink_pace=req.shrink_pace,
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

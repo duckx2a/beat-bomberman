@@ -88,6 +88,7 @@ class WaitingState(IRoomState):
                     cutoff_ms=payload.get("cutoff_ms"),
                     max_players=payload.get("max_players"),
                     map_preset=payload.get("map_preset"),
+                    shrink_pace=payload.get("shrink_pace"),
                 )
             except ValueError as exc:
                 await room.send_to_participant(participant, {"type": "ERROR", "message": str(exc)})

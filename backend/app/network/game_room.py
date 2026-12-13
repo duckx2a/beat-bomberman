@@ -6,7 +6,15 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from app.engine import ActionCmd, GameEngine, MapPreset, create_map_generator, normalize_map_preset
+from app.engine import (
+    ActionCmd,
+    GameEngine,
+    MapPreset,
+    ShrinkPace,
+    create_map_generator,
+    normalize_map_preset,
+    normalize_shrink_pace,
+)
 from app.players import (
     BotDifficulty,
     CppBotClient,
@@ -56,6 +64,7 @@ class GameRoom:
         max_players: int = 4,
         countdown_beats: int = 3,
         map_preset: str | MapPreset = MapPreset.CLASSIC,
+        shrink_pace: str | ShrinkPace = ShrinkPace.FAST,
     ) -> None:
         self.room_id = room_id
         self.name = name
@@ -64,6 +73,7 @@ class GameRoom:
         self.max_players = max(2, min(10, int(max_players)))
         self.countdown_beats = max(0, min(8, int(countdown_beats)))
         self.map_preset: str = normalize_map_preset(map_preset).value
+        self.shrink_pace: str = normalize_shrink_pace(shrink_pace).value
 
         self.state: IRoomState = WaitingState()
         self.participants: list[RoomParticipant] = []
@@ -159,6 +169,7 @@ class GameRoom:
         cutoff_ms: Optional[int] = None,
         max_players: Optional[int] = None,
         map_preset: Optional[str | MapPreset] = None,
+        shrink_pace: Optional[str | ShrinkPace] = None,
     ) -> None:
         if not isinstance(self.state, WaitingState):
             return
@@ -172,6 +183,8 @@ class GameRoom:
                 self.max_players = clamped
         if map_preset is not None:
             self.map_preset = normalize_map_preset(map_preset).value
+        if shrink_pace is not None:
+            self.shrink_pace = normalize_shrink_pace(shrink_pace).value
 
     def can_start(self) -> tuple[bool, str]:
         if not isinstance(self.state, WaitingState):
@@ -194,6 +207,7 @@ class GameRoom:
             "cutoff_ms": self.cutoff_ms,
             "max_players": self.max_players,
             "map_preset": self.map_preset,
+            "shrink_pace": self.shrink_pace,
             "player_count": len(self.participants),
             "human_count": self.human_count(),
         }
@@ -208,6 +222,7 @@ class GameRoom:
             "cutoff_ms": self.cutoff_ms,
             "max_players": self.max_players,
             "map_preset": self.map_preset,
+            "shrink_pace": self.shrink_pace,
             "participants": [p.to_dict() for p in self.participants],
         }
 
@@ -253,6 +268,7 @@ class GameRoom:
         self.engine = GameEngine.create_match(
             player_specs,
             map_generator=create_map_generator(self.map_preset),
+            shrink_pace=self.shrink_pace,
         )
         init_config = self.engine.build_init_config(bpm=self.bpm, cutoff_ms=self.cutoff_ms)
         shared_topology = CppBotClient.build_shared_topology(init_config)
