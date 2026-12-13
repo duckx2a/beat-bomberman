@@ -233,6 +233,28 @@ export class BeatClock {
     });
   }
 
+  playCautionWarning(): void {
+    if (this.muted || !this.audioCtx || this.audioCtx.state !== "running") return;
+    const nowPerf = performance.now();
+    if (nowPerf - this.lastDangerWarningPerfMs < 140) return;
+    this.lastDangerWarningPerfMs = nowPerf;
+
+    const ctx = this.audioCtx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(560, now);
+    osc.frequency.exponentialRampToValueAtTime(480, now + 0.065);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.11 * this.volume, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
   playDangerWarning(): void {
     if (this.muted || !this.audioCtx || this.audioCtx.state !== "running") return;
     const nowPerf = performance.now();

@@ -151,9 +151,9 @@ def test_compute_valid_masks() -> None:
 
 def test_compute_danger_masks_and_serialization() -> None:
     # P0 at (4, 5). Wall at (4, 4), crate at (2, 5).
-    # Bomb at (1, 5) with fuse still at 4 (explode_at=4 on turn 0): ray right hits crate (2, 5) and stops!
-    # Bomb at (6, 5) with explode_at=3: ray left covers (5, 5), (4, 5), (3, 5) -> threatens P0's L, R, S!
-    # Active flame at (4, 6) -> threatens P0's D!
+    # Bomb at (1, 5) with explode_at=4: ray right hits crate (2, 5) and stops!
+    # Bomb at (6, 5) with explode_at=3: ray left covers (5, 5), (4, 5), (3, 5) -> caution (rem=3)!
+    # Active flame at (4, 6) -> lethal (rem=0, in_active_flame=True)!
     engine = _open_engine([(4, 5), (10, 10)], crates=[(2, 5)], walls=[(4, 4)])
     engine.state.bombs = [
         Bomb(owner=1, x=1, y=5, explode_at=4),
@@ -164,36 +164,81 @@ def test_compute_danger_masks_and_serialization() -> None:
         FlameRecord(x=10, y=9, owner=1, last_lethal_turn=-1),  # expired
     ]
 
+    safe = {"level": "safe", "rem": None, "in_active_flame": False}
+    caution3 = {"level": "caution", "rem": 3, "in_active_flame": False}
+    lethal_flame = {"level": "lethal", "rem": 0, "in_active_flame": True}
+
     danger = engine.compute_danger_masks()
     assert danger[0] == {
-        "U": True,  # blocked by wall (4,4), so stays at (4,5) which is in bomb (6,5) range
-        "D": True,  # (4,6) has active flame
-        "L": True,  # (3,5) is in bomb (6,5) range (distance 3)
-        "R": True,  # (5,5) is in bomb (6,5) range (distance 1)
-        "S": True,  # (4,5) is in bomb (6,5) range (distance 2)
+        "U": caution3,      # blocked by wall (4,4), stays at (4,5) in bomb (6,5) range
+        "D": lethal_flame,  # (4,6) has active flame
+        "L": caution3,      # (3,5) is in bomb (6,5) range (distance 3)
+        "R": caution3,      # (5,5) is in bomb (6,5) range (distance 1)
+        "S": caution3,      # (4,5) is in bomb (6,5) range (distance 2)
     }
-    assert danger[1] == {
-        "U": False,  # (10,9) flame is expired
-        "D": False,
-        "L": False,
-        "R": False,
-        "S": False,
-    }
+    assert danger[1] == {m: safe for m in ("U", "D", "L", "R", "S")}
 
     # Move P0 to (3, 4) where (3, 5) is in bomb (6,5) range, while U/L/R/S are safe
     engine.state.players[0].x, engine.state.players[0].y = 3, 4
     packet = engine.serialize_beat_state(player_id=0, timestamp_ms=123456)
     assert packet["danger_actions"] == {
-        "U": False,
-        "D": True,  # stepping down onto (3,5) enters bomb (6,5) blast range
-        "L": False,
-        "R": False,  # blocked by wall (4,4), stays at safe (3,4)
-        "S": False,
+        "U": safe,
+        "D": caution3,  # stepping down onto (3,5) enters bomb (6,5) blast range
+        "L": safe,
+        "R": safe,      # blocked by wall (4,4), stays at safe (3,4)
+        "S": safe,
     }
+    # Queued bomb preview for P0 at (3, 4) stops before wall (4, 4)
+    preview_coords = {(pt["x"], pt["y"]) for pt in packet["bomb_preview_cells"]}
+    assert (3, 4) in preview_coords
+    assert (4, 4) not in preview_coords
+    assert (3, 1) in preview_coords
 
     all_packets = engine.serialize_all_beat_states(timestamp_ms=123456)
     assert set(all_packets.keys()) == {0, 1}
     assert all_packets[0] == packet
     assert all_packets[0]["board"] is all_packets[1]["board"]
     assert all_packets[0]["players"] is all_packets[1]["players"]
+    assert all_packets[0]["blast_cells"] is all_packets[1]["blast_cells"]
     assert all_packets[0]["danger_actions"] != all_packets[1]["danger_actions"]
+
+
+def test_chain_reaction_blast_preview_and_lethal_danger_mask() -> None:
+    # Turn 10: Bomb A at (1, 1) explodes now (explode_at=10), chaining Bomb B at (4, 1) (explode_at=13)!
+    # P0 stands at (6, 1): moving right to (7, 1) enters Bomb B's chained ray -> must be LETHAL (rem=0)!
+    # Bomb C at (1, 5) (explode_at=12, dist 4 from A -> NOT chained) threatens (3, 5) as CAUTION (rem=2),
+    # while crate at (4, 5) shields (5, 5) as SAFE.
+    engine = _open_engine([(6, 1), (3, 5)], crates=[(4, 5)])
+    engine.state.turn = 10
+    engine.state.bombs = [
+        Bomb(owner=0, x=1, y=1, explode_at=10),
+        Bomb(owner=1, x=4, y=1, explode_at=13),
+        Bomb(owner=0, x=1, y=5, explode_at=12),
+    ]
+
+    packets = engine.serialize_all_beat_states(timestamp_ms=999)
+    p0_pkt = packets[0]
+    p1_pkt = packets[1]
+
+    bomb_b = next(b for b in p0_pkt["bombs"] if (b["x"], b["y"]) == (4, 1))
+    assert bomb_b["effective_explode_at"] == 10
+    assert bomb_b["effective_rem"] == 0
+    assert bomb_b["chained"] is True
+
+    bomb_c = next(b for b in p0_pkt["bombs"] if (b["x"], b["y"]) == (1, 5))
+    assert bomb_c["effective_explode_at"] == 12
+    assert bomb_c["effective_rem"] == 2
+    assert bomb_c["chained"] is False
+
+    # P0 at (6, 1): S/L/R are all on chained Bomb B's ray (rem=0 -> lethal), while D=(6,2) is safe!
+    assert p0_pkt["danger_actions"]["R"] == {"level": "lethal", "rem": 0, "in_active_flame": False}
+    assert p0_pkt["danger_actions"]["S"] == {"level": "lethal", "rem": 0, "in_active_flame": False}
+    assert p0_pkt["danger_actions"]["D"] == {"level": "safe", "rem": None, "in_active_flame": False}
+
+    # P1 at (3, 5): S is caution (rem=2 from unchained Bomb C)
+    assert p1_pkt["danger_actions"]["S"] == {"level": "caution", "rem": 2, "in_active_flame": False}
+
+    blast_map = {(c["x"], c["y"]): c["min_rem"] for c in p0_pkt["blast_cells"]}
+    assert blast_map[(7, 1)] == 0
+    assert blast_map[(4, 5)] == 2
+    assert (5, 5) not in blast_map

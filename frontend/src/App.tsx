@@ -14,6 +14,7 @@ import {
 import { createRoom, CreateRoomPayload, fetchRooms, GameWebSocketClient } from "./services/WebSocketClient";
 import {
   BeatStatePacket,
+  DangerActionInfo,
   GameOverPacket,
   InitPacket,
   MoveDir,
@@ -26,6 +27,7 @@ import {
 
 const INITIAL_INTENT: QueuedIntent = { move: "S", bomb: 0, locked: false };
 const EMPTY_BUFFER: NextBeatBuffer = { move: null, bomb: 0 };
+const SAFE_DANGER: DangerActionInfo = { level: "safe", rem: null, in_active_flame: false };
 
 function keyToMoveDir(e: KeyboardEvent): MoveDir | "STAY" | "BOMB" | null {
   const key = e.key.toLowerCase();
@@ -156,7 +158,15 @@ export const App: React.FC = () => {
             bombs: [],
             flames: [],
             valid_actions: { U: false, D: false, L: false, R: false, S: true, BOMB: false },
-            danger_actions: { U: false, D: false, L: false, R: false, S: false },
+            danger_actions: {
+              U: SAFE_DANGER,
+              D: SAFE_DANGER,
+              L: SAFE_DANGER,
+              R: SAFE_DANGER,
+              S: SAFE_DANGER,
+            },
+            blast_cells: [],
+            bomb_preview_cells: [],
           });
           break;
         case "BEAT_STATE": {
@@ -438,31 +448,39 @@ export const App: React.FC = () => {
     Boolean(gameOver) ||
     !localPlayer?.alive;
 
-  const isNextStepInDanger = Boolean(
+  const targetDanger: DangerActionInfo =
     initConfig &&
-      beatState &&
-      !gameOver &&
-      !(countdown !== null && countdown > 0) &&
-      beatState.danger_actions?.[queuedIntent.move]
-  );
+    beatState &&
+    !gameOver &&
+    !(countdown !== null && countdown > 0) &&
+    localPlayer?.alive
+      ? (beatState.danger_actions?.[queuedIntent.move] ?? SAFE_DANGER)
+      : SAFE_DANGER;
 
   const lastDangerKeyRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!isNextStepInDanger || !beatState) {
+    if (targetDanger.level === "safe" || !beatState) {
       lastDangerKeyRef.current = null;
       return;
     }
-    const key = `${beatState.turn}:${queuedIntent.move}`;
+    const key = `${beatState.turn}:${queuedIntent.move}:${targetDanger.level}`;
     if (lastDangerKeyRef.current !== key) {
       lastDangerKeyRef.current = key;
-      beatClock.playDangerWarning();
+      if (targetDanger.level === "lethal") {
+        beatClock.playDangerWarning();
+      } else {
+        beatClock.playCautionWarning();
+      }
     }
-  }, [isNextStepInDanger, beatState, queuedIntent.move, beatClock]);
+  }, [targetDanger.level, beatState, queuedIntent.move, beatClock]);
 
   return (
     <div className="app-shell">
-      {isNextStepInDanger && (
+      {targetDanger.level === "lethal" && (
         <div className="danger-vignette-overlay" aria-hidden="true" />
+      )}
+      {targetDanger.level === "caution" && (
+        <div className="caution-vignette-overlay" aria-hidden="true" />
       )}
       <header className="topbar">
         <div className="brand">
@@ -543,7 +561,7 @@ export const App: React.FC = () => {
                 queuedIntent={queuedIntent}
                 beatClock={beatClock}
                 countdown={countdown}
-                inDanger={isNextStepInDanger}
+                targetDanger={targetDanger}
               />
             </div>
 

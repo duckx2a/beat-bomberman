@@ -12,12 +12,20 @@ export interface ValidActions {
   BOMB: boolean;
 }
 
+export type DangerLevel = "safe" | "caution" | "lethal";
+
+export interface DangerActionInfo {
+  level: DangerLevel;
+  rem: number | null;
+  in_active_flame: boolean;
+}
+
 export interface DangerActions {
-  U: boolean;
-  D: boolean;
-  L: boolean;
-  R: boolean;
-  S: boolean;
+  U: DangerActionInfo;
+  D: DangerActionInfo;
+  L: DangerActionInfo;
+  R: DangerActionInfo;
+  S: DangerActionInfo;
 }
 
 export interface RoomParticipant {
@@ -100,6 +108,20 @@ export interface BeatBomb {
   x: number;
   y: number;
   explode_at: number;
+  effective_explode_at?: number;
+  effective_rem?: number;
+  chained?: boolean;
+}
+
+export interface BlastCell {
+  x: number;
+  y: number;
+  min_rem: number;
+}
+
+export interface GridPoint {
+  x: number;
+  y: number;
 }
 
 export interface BeatFlame {
@@ -115,9 +137,11 @@ export interface BeatStatePacket {
   board: string[];
   players: BeatPlayer[];
   bombs: BeatBomb[];
+  blast_cells?: BlastCell[];
   flames: BeatFlame[];
   valid_actions: ValidActions;
   danger_actions?: DangerActions;
+  bomb_preview_cells?: GridPoint[];
 }
 
 export interface ActionCmdPacket {
